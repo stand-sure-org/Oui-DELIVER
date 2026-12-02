@@ -160,8 +160,12 @@ jobs:
           echo "### License Report" >> $GITHUB_STEP_SUMMARY
           uv run --with pip-licenses pip-licenses --format=markdown >> $GITHUB_STEP_SUMMARY
 
-          # Check for disallowed licenses
-          DISALLOWED=$(uv run --with pip-licenses pip-licenses --format=csv | tail -n +2 | grep -ivE "$ALLOWED_LICENSES" || true)
+          # Check for disallowed licenses, one verdict per package.
+          # Some packages put the whole license text in their License field (pip-api does),
+          # which a CSV split into one row per line, and a grep over the full text would also
+          # pass anything containing "limitation" as MIT. So match the field's first line only:
+          # the license's name.
+          DISALLOWED=$(uv run --with pip-licenses pip-licenses --format=json | jq -r --arg re "$ALLOWED_LICENSES" '.[] | (.License | split("\n")[0]) as $name | select($name | test($re; "i") | not) | "\(.Name) \(.Version): \($name)"')
 
           if [ -n "$DISALLOWED" ]; then
             echo "### Disallowed Licenses Found" >> $GITHUB_STEP_SUMMARY

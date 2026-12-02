@@ -1,0 +1,194 @@
+name: build-python-dist-uv
+
+# Builds a Python package's sdist and wheel with uv, checks them, and uploads them as
+# one artifact for the caller to publish.
+#
+# Why this stops short of publishing: PyPI Trusted Publishing will not accept a reusable
+# workflow as the publisher. The OIDC token PyPI checks names the caller's own workflow
+# file, so the `pypa/gh-action-pypi-publish` step has to live in the calling repo's
+# workflow, in a job with `id-token: write` and the environment PyPI was told about.
+# See https://docs.pypi.org/trusted-publishers/troubleshooting/ ("Reusable workflows
+# cannot currently be used as the workflow in a Trusted Publisher").
+#
+# Versions come from semver.yml, the same as the .NET and Node paths, and are written
+# into pyproject.toml before the build, so the git tag is the single source of truth:
+#   tag 1.2.3            -> 1.2.3
+#   main, no tag         -> 1.2.3rc<run>     (semver.yml's 1.2.3-rc-<run>)
+#   any other branch/PR  -> 1.2.3.dev<run>   (semver.yml's 1.2.3-feat-<branch>-<run>)
+# Only the first is meant for PyPI; the caller publishes on tags alone.
+#
+# Caller sketch (the publish job must stay in the caller):
+#
+#   jobs:
+#     build:
+#       uses: stand-sure-org/Oui-DELIVER/.github/workflows/build-python-dist-uv.yml@main
+#       permissions:
+#         contents: read
+#     publish:
+#       needs: build
+#       if: startsWith(github.ref, 'refs/tags/')
+#       runs-on: ubuntu-latest
+#       environment:
+#         name: pypi
+#       permissions:
+#         id-token: write
+#       steps:
+#         - uses: actions/download-artifact@<sha>
+#           with:
+#             name: ${{ needs.build.outputs.artifact_name }}
+#             path: dist/
+#         - uses: pypa/gh-action-pypi-publish@<sha>
+
+on:
+  workflow_call:
+    inputs:
+      python_version:
+        required: false
+        description: "Python version to build and test with (default: 3.12)"
+        type: string
+        default: "3.12"
+      run_tests:
+        required: false
+        description: "Run pytest before building (default: true)"
+        type: boolean
+        default: true
+      pytest_args:
+        required: false
+        description: "Extra arguments for pytest, e.g. a -m marker expression"
+        type: string
+        default: ""
+      artifact_name:
+        required: false
+        description: "Name of the uploaded artifact holding dist/ (default: python-dist)"
+        type: string
+        default: "python-dist"
+    outputs:
+      version:
+        description: "PEP 440 version that was built"
+        value: ${{ jobs.build.outputs.version }}
+      artifact_name:
+        description: "Name of the artifact holding the sdist and wheel"
+        value: ${{ inputs.artifact_name }}
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    uses: stand-sure-org/Oui-DELIVER/.github/workflows/semver.yml@main
+    permissions:
+      contents: read
+
+  build:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.pep440.outputs.version }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Python ${{ inputs.python_version }}
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
+        with:
+          enable-cache: true
+
+      - name: Map semver to PEP 440
+        id: pep440
+        env:
+          SEMVER: ${{ needs.version.outputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [[ "$SEMVER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            VERSION="$SEMVER"
+          elif [[ "$SEMVER" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-rc-([0-9]+)$ ]]; then
+            VERSION="${BASH_REMATCH[1]}rc${BASH_REMATCH[2]}"
+          elif [[ "$SEMVER" =~ ^([0-9]+\.[0-9]+\.[0-9]+)- ]]; then
+            VERSION="${BASH_REMATCH[1]}.dev${RUN_NUMBER}"
+          else
+            echo "::error::semver.yml gave '$SEMVER', which has no major.minor.patch to build from"
+            exit 1
+          fi
+          echo "semver $SEMVER -> PEP 440 $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Stamp version into pyproject.toml
+        env:
+          VERSION: ${{ steps.pep440.outputs.version }}
+        # --frozen: write the version without re-locking, so the build uses uv.lock as committed.
+        run: uv version "$VERSION" --frozen
+
+      - name: Install dependencies
+        if: inputs.run_tests
+        run: uv sync --frozen --group dev
+
+      - name: Run tests
+        if: inputs.run_tests
+        env:
+          PYTEST_ARGS: ${{ inputs.pytest_args }}
+        # PYTEST_ARGS is split on whitespace on purpose, so a marker expression can be passed.
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          uv run --frozen pytest $PYTEST_ARGS
+
+      - name: Build sdist and wheel
+        run: |
+          set -euo pipefail
+          rm -rf dist
+          uv build --out-dir dist
+
+      - name: Check the built distributions
+        env:
+          VERSION: ${{ steps.pep440.outputs.version }}
+        run: |
+          set -euo pipefail
+          ls -l dist
+          # Metadata PyPI will render or reject: missing readme, bad content type, bad license fields.
+          uvx twine check --strict dist/*
+          # The files must carry the stamped version, or the tag and the upload disagree.
+          shopt -s nullglob
+          wheels=(dist/*-"${VERSION}"-*.whl)
+          sdists=(dist/*-"${VERSION}".tar.gz)
+          if (( ${#wheels[@]} != 1 || ${#sdists[@]} != 1 )); then
+            echo "::error::expected one wheel and one sdist at version ${VERSION} in dist/"
+            exit 1
+          fi
+
+      - name: Upload distributions
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Create Job Summary
+        if: always()
+        env:
+          VERSION: ${{ steps.pep440.outputs.version }}
+          SEMVER: ${{ needs.version.outputs.version }}
+        run: |
+          {
+            echo "## Python distribution build"
+            echo ""
+            echo "| Metric | Value |"
+            echo "|--------|-------|"
+            echo "| Status | ${{ job.status }} |"
+            echo "| Version (PEP 440) | ${VERSION} |"
+            echo "| Version (semver.yml) | ${SEMVER} |"
+            echo "| Tests run | ${{ inputs.run_tests }} |"
+            echo "| Repository | ${{ github.repository }} |"
+            echo "| Ref | ${{ github.ref_name }} |"
+            echo "| Commit | ${{ github.sha }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
