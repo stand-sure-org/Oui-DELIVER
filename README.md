@@ -51,6 +51,7 @@ jobs:
 | **[build-publish.yml](.github/workflows/build-publish.yml)** | Build, test, publish NuGet packages, build Docker images, sign with Cosign | .NET/C# |
 | **[build-publish-node.yml](.github/workflows/build-publish-node.yml)** | Build, test, publish npm packages, build Docker images | Node.js |
 | **[build-publish-python.yml](.github/workflows/build-publish-python.yml)** | Build, test, publish Python packages | Python |
+| **[build-python-dist-uv.yml](.github/workflows/build-python-dist-uv.yml)** | Build and check a uv project's sdist and wheel at the semver.yml version, as an artifact for the caller to publish to PyPI with Trusted Publishing | Python |
 | **[build-publish-nextjs.yml](.github/workflows/build-publish-nextjs.yml)** | Build and deploy Next.js applications | Next.js |
 | **[build-publish-angular.yml](.github/workflows/build-publish-angular.yml)** | Build and deploy Angular applications | Angular |
 | **[publish-react-lib.yml](.github/workflows/publish-react-lib.yml)** | Build, test and publish version-bumped React libraries to GitHub Packages ([docs](.github/workflows/README-PUBLISH-REACT-LIB.md)) | React |
