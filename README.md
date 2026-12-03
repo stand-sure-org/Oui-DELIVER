@@ -213,10 +213,13 @@ the build artifact, the workflow files and SBOMs, not the packages.)
       attestNugetPackages: true
 ```
 
-Verify a downloaded package:
+Verify a downloaded package. The signer is this reusable workflow, not the calling repo's workflow,
+so pass `--signer-workflow` (or the looser `--signer-repo stand-sure-org/Oui-DELIVER`); `-R` alone
+fails with a certificate identity mismatch:
 
 ```bash
-gh attestation verify MyLibrary.1.0.0.nupkg -R my-org/my-library
+gh attestation verify MyLibrary.1.0.0.nupkg -R my-org/my-library \
+  --signer-workflow stand-sure-org/Oui-DELIVER/.github/workflows/build-publish.yml
 ```
 
 ## 🏗️ Architecture
