@@ -200,6 +200,25 @@ jobs:
       DEPLOYMENT_RISK_WAF_KEY: ${{ secrets.DEPLOYMENT_RISK_API_KEY }}
 ```
 
+### Signed provenance for NuGet packages
+
+`attestNugetPackages: true` signs build provenance for each pushed `.nupkg` with Sigstore
+(`actions/attest-build-provenance`). It runs only on the default branch and tags, after the push.
+Public repos only, unless the org has GitHub Enterprise Cloud. (`slsa: true` is separate: it covers
+the build artifact, the workflow files and SBOMs, not the packages.)
+
+```yaml
+    with:
+      nugetPackagesPath: ./artifacts/packages
+      attestNugetPackages: true
+```
+
+Verify a downloaded package:
+
+```bash
+gh attestation verify MyLibrary.1.0.0.nupkg -R my-org/my-library
+```
+
 ## 🏗️ Architecture
 
 ### CI/CD workflows and actions
