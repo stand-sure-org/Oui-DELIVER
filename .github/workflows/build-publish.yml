@@ -67,6 +67,11 @@ on:
         description: "Directory holding the built .nupkg files. Empty keeps the bin/Release search."
         type: string
         default: ''
+      attestNugetPackages:
+        required: false
+        description: "Sign build provenance for the pushed .nupkg files (Sigstore; verify with gh attestation verify). Public repos only unless the org has GitHub Enterprise Cloud."
+        type: boolean
+        default: false
       testArguments:
         required: false
         description: "Extra dotnet test arguments when global.json selects Microsoft.Testing.Platform."
@@ -140,6 +145,11 @@ on:
         description: "Directory holding the built .nupkg files. Empty keeps the bin/Release search."
         type: string
         default: ''
+      attestNugetPackages:
+        required: false
+        description: "Sign build provenance for the pushed .nupkg files (Sigstore; verify with gh attestation verify). Public repos only unless the org has GitHub Enterprise Cloud."
+        type: boolean
+        default: false
       testArguments:
         required: false
         description: "Extra dotnet test arguments when global.json selects Microsoft.Testing.Platform."
@@ -244,6 +254,12 @@ jobs:
           pushToken: "${{ secrets.githubToken }}"
           organization: "${{ inputs.nugetPushOrganization || github.repository_owner }}"
           searchPath: "${{ inputs.nugetPackagesPath }}"
+
+      - name: Attest NuGet packages
+        if: inputs.attestNugetPackages && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && needs.detect.outputs.has_nuget == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: "${{ inputs.nugetPackagesPath && format('{0}/*.nupkg', inputs.nugetPackagesPath) || '**/bin/Release/**/*.nupkg' }}"
 
       - name: Generate SBOM
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
