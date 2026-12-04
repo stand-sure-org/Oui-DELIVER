@@ -231,3 +231,6 @@ needs an `.npmrc` like:
 and a `githubToken` that can read those packages (a token with
 `read:packages`, or `GITHUB_TOKEN` once the caller repo has read access in the
 package's settings).
+
+With `use_bun: true`, `bun install` reads the same `.npmrc` (Bun 1.1.18 and
+later, and the workflow installs the latest Bun), so the same setup applies.
