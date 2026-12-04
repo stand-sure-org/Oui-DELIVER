@@ -104,6 +104,11 @@ jobs:
     if: needs.detect.outputs.deps_changed == 'true' || needs.detect.result != 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      # Lets a caller's .npmrc authenticate to private registries such as GitHub
+      # Packages ("//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}").
+      # Unused when the caller's .npmrc doesn't reference it.
+      NODE_AUTH_TOKEN: ${{ secrets.githubToken }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
@@ -175,6 +180,11 @@ jobs:
     if: needs.detect.outputs.deps_changed == 'true' || needs.detect.result != 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      # Lets a caller's .npmrc authenticate to private registries such as GitHub
+      # Packages ("//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}").
+      # Unused when the caller's .npmrc doesn't reference it.
+      NODE_AUTH_TOKEN: ${{ secrets.githubToken }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
