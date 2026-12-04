@@ -45,6 +45,8 @@ on:
 
 permissions:
   contents: read
+  # Lets npm ci, audit and outdated read private org packages from GitHub Packages.
+  packages: read
 
 concurrency:
   group: merge-checks-node-v2-${{ github.ref }}
