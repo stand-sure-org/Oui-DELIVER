@@ -43,8 +43,10 @@ on:
         description: "Github token"
         required: true
 
-permissions:
-  contents: read
+# No permissions block here on purpose. A called workflow can only narrow the
+# caller's token, and asking for a scope the caller didn't grant fails the run.
+# So each caller grants what it needs: contents: read, plus packages: read when
+# its dependencies come from private GitHub Packages.
 
 concurrency:
   group: merge-checks-node-v2-${{ github.ref }}
