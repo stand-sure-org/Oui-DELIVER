@@ -216,3 +216,18 @@ File an issue in the Oui-DELIVER repository with:
 - `[merge-checks-v2]` prefix
 - Your use case
 - Current behavior vs expected behavior
+
+## Private packages (GitHub Packages)
+
+The `vulnerabilities` and `outdated` jobs expose the `githubToken` secret as
+`NODE_AUTH_TOKEN`, so a caller that installs private scoped packages only
+needs an `.npmrc` like:
+
+```ini
+@your-org:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+and a `githubToken` that can read those packages (a token with
+`read:packages`, or `GITHUB_TOKEN` once the caller repo has read access in the
+package's settings).
