@@ -1,0 +1,17 @@
+name: api-semver-check tests
+on:
+  pull_request:
+    paths: [ ".github/actions/api-semver-check/**", ".github/workflows/api-semver-check-tests.yml" ]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Unit tests
+        working-directory: .github/actions/api-semver-check
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 -m unittest -v

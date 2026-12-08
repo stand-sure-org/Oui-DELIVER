@@ -1,0 +1,26 @@
+name: API semver check
+description: >
+  Checks the version against the public API change since the last x.y.z tag (PublicAPI and AnalyzerReleases files
+  under src/): removed or changed API needs a major bump, added API a minor one. On a tag, a version that bumps too
+  little, or Unshipped entries left, fails the step. Elsewhere it checks NEXT_VERSION and only warns.
+  Needs a checkout with history and tags (fetch-depth 0). Repos without PublicAPI files are skipped.
+runs:
+  using: composite
+  steps:
+    - name: Check the version against the public API
+      shell: bash
+      env:
+        SCRIPT: ${{ github.action_path }}/api-semver.py
+        REF: ${{ github.ref }}
+        REF_NAME: ${{ github.ref_name }}
+      run: |
+        if [ -z "$(find src -name 'PublicAPI.*.txt' 2>/dev/null | head -n 1)" ]; then
+          echo "No PublicAPI files under src/: nothing to check."
+          exit 0
+        fi
+        git fetch --tags --force --quiet
+        if [[ "$REF" == refs/tags/* ]]; then
+          python3 "$SCRIPT" --exclude-tag "$REF_NAME" check --release --ci --version "$REF_NAME"
+        else
+          python3 "$SCRIPT" check --ci --warn
+        fi
