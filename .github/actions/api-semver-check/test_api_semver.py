@@ -82,6 +82,14 @@ class ApiSemverTests(unittest.TestCase):
         self.write(API.format("Unshipped"), "#nullable enable\n*REMOVED*Lib.A.Run() -> void\n")
         self.assertEqual(self.run_script("check", "--version", "0.4.0")[0], 0)
 
+    def test_first_release_without_a_tag(self):
+        self.git("tag", "-d", "1.0.0")
+        out = self.run_script("required")[1]
+        self.assertTrue(out.startswith("minor (since the start)"), out)
+        self.assertEqual(self.run_script("check", "--release", "--version", "0.1.0")[0], 0)
+        self.assertEqual(self.run_script("ship")[0], 0)
+        self.assertEqual((self.root / "NEXT_VERSION").read_text(), "0.1.0\n")
+
     def test_more_than_required_passes(self):
         self.assertEqual(self.run_script("check", "--version", "2.0.0")[0], 0)
 
