@@ -181,6 +181,19 @@ jobs:
     permissions:
       contents: read
 
+  # The public API decides the smallest version a release may have (api-semver-check). A tag that bumps too little,
+  # or leaves Unshipped entries, fails here and blocks the build and the publish; elsewhere it only warns.
+  api-semver:
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+      - uses: stand-sure-org/Oui-DELIVER/.github/actions/api-semver-check@main
+
   detect:
     runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 5
@@ -207,7 +220,7 @@ jobs:
       pull-requests: write
       # dorny/test-reporter publishes the test results as a check run
       checks: write
-    needs: [version, detect]
+    needs: [version, detect, api-semver]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
