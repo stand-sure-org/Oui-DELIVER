@@ -54,12 +54,41 @@ jobs:
         env:
           ANTHROPIC_KEY: ${{ secrets.anthropicKey }}
 
+      # A fix prompt belongs to the review that wrote it. Retire earlier ones
+      # (rename the marker, note it, collapse as outdated) so agents never act on
+      # findings a later commit already fixed; this run writes a new one only if
+      # it requests changes. Best effort: a failure here must not block the review.
+      - name: Retire earlier agent fix prompts
+        if: steps.check-key.outputs.skip != 'true' && github.event.pull_request.number
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          marker='<!-- agent-fix-prompt -->'
+          gh api --paginate "repos/$REPO/issues/$PR/comments" \
+            --jq ".[] | select(.body | startswith(\"$marker\")) | [.id, .node_id] | @tsv" |
+          while IFS=$'\t' read -r id node; do
+            body=$(gh api "repos/$REPO/issues/comments/$id" --jq .body)
+            note='> **Superseded:** a newer review of this PR replaced these instructions.'
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" \
+              -f body="<!-- agent-fix-prompt-superseded -->"$'\n'"$note"$'\n'"${body#"$marker"}" >/dev/null
+            # shellcheck disable=SC2016 # $id is a GraphQL variable, not shell
+            gh api graphql -f id="$node" \
+              -f query='mutation($id:ID!){minimizeComment(input:{subjectId:$id,classifier:OUTDATED}){minimizedComment{isMinimized}}}' >/dev/null
+            echo "Retired fix prompt comment $id"
+          done
+
       - name: PR Review
         if: steps.check-key.outputs.skip != 'true'
         uses: anthropics/claude-code-action@02438e66d09982e371c6559d3a2ccdff9032f203 # v1.0.77
         with:
           anthropic_api_key: ${{ secrets.anthropicKey }}
           track_progress: true
+          # One tracking comment per PR, updated by every run, so an old
+          # "Changes Requested" summary is not left above a newer approval.
+          use_sticky_comment: true
           allowed_bots: '*'
           prompt: |
             REPO: ${{ github.repository }}
@@ -157,8 +186,10 @@ jobs:
                - Do not repeat the inline comment text verbatim — distil to the minimum
                  actionable instruction
 
-               A local agent retrieves its instructions with:
-               gh pr view NUMBER --comments --json comments --jq '.comments[] | select(.body | startswith("<!-- agent-fix-prompt -->")) | .body'
+               Earlier fix prompts are retired before each review, so at most one is
+               live and it always belongs to the latest review. If the verdict is not
+               REQUEST_CHANGES, post none. A local agent retrieves its instructions with:
+               gh pr view NUMBER --comments --json comments --jq '[.comments[] | select(.body | startswith("<!-- agent-fix-prompt -->"))] | last | .body // empty'
 
             ${{ inputs.additional_context }}
           claude_args: |
