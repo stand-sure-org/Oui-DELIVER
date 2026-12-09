@@ -56,7 +56,7 @@ def files_at(tag, name):
 
 
 def entries(text):
-    return [l.rstrip() for l in text.splitlines() if l.strip() and not l.startswith("#nullable")]
+    return [line.rstrip() for line in text.splitlines() if line.strip() and not line.startswith("#nullable")]
 
 
 def api(read):
