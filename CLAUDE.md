@@ -3,7 +3,8 @@
 ## Quick Facts
 
 - **This repo is PUBLIC** - reusable workflows are accessible to any repo without org settings
-- **Contains reusable workflows** - other repos call workflows here via `uses: stand-sure-org/Oui-DELIVER/.github/workflows/...@v2`
+- **Contains reusable workflows** - other repos call workflows here via `uses: stand-sure-org/Oui-DELIVER/.github/workflows/...@main`
+- **First-party references track `@main` on purpose** - our own reusable workflows and composite actions (`stand-sure-org/Oui-DELIVER/...@main`) are not SHA-pinned or tagged, so a fix lands once and every repo picks it up on its next CI run. Reviewers: don't flag these as mutable references. Third-party actions (`actions/checkout`, etc.) stay SHA-pinned.
 - **Kaizen sweep architecture**: Dispatcher here triggers `kaizen-sweep.yml` in target repos, which calls back to the reusable workflow here
 
 This repository contains reusable GitHub Actions workflows that leverage Claude AI through the [Anthropic Claude Code Action](https://github.com/anthropics/claude-code-action).

@@ -1,0 +1,46 @@
+name: Semgrep SAST
+description: >
+  Scan the checked-out code with the Semgrep CLI, installed from PyPI (no
+  Docker image). With app-token, runs `semgrep ci`: the org's policies in
+  the Semgrep AppSec Platform decide which findings block, and results go
+  to its dashboard. Without one (fork PRs, callers that pass no token),
+  scans with the open-source ruleset and fails on blocking findings only
+  (ERROR, CRITICAL, HIGH); WARNING, MEDIUM and lower are reported but
+  don't fail the job.
+
+inputs:
+  app-token:
+    description: "Semgrep AppSec Platform token (SEMGREP_APP_TOKEN). Empty = open-source scan."
+    required: false
+    default: ""
+  version:
+    description: "Semgrep version to install from PyPI"
+    required: false
+    default: "1.189.0"
+  config:
+    description: "Ruleset for the scan without a token (registry name or path)"
+    required: false
+    default: "p/default"
+
+runs:
+  using: composite
+  steps:
+    - name: Scan with the Semgrep AppSec Platform
+      if: inputs.app-token != ''
+      shell: bash
+      env:
+        SEMGREP_APP_TOKEN: ${{ inputs.app-token }}
+        SEMGREP_VERSION: ${{ inputs.version }}
+      run: pipx run --spec "semgrep==${SEMGREP_VERSION}" semgrep ci
+
+    - name: Scan with the open-source ruleset
+      if: inputs.app-token == ''
+      shell: bash
+      env:
+        SEMGREP_VERSION: ${{ inputs.version }}
+        SEMGREP_CONFIG: ${{ inputs.config }}
+      run: |
+        report="$RUNNER_TEMP/semgrep.json"
+        pipx run --spec "semgrep==${SEMGREP_VERSION}" semgrep scan \
+          --config "$SEMGREP_CONFIG" --metrics=off --json-output="$report"  || true
+        "$GITHUB_ACTION_PATH/gate.sh" "$report"

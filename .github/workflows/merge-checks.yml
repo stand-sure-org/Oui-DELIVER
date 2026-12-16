@@ -18,6 +18,9 @@ on:
         type: string
         default: ''
     secrets:
+      SEMGREP_APP_TOKEN:
+        description: 'Semgrep AppSec Platform token; without it, sast runs the open-source ruleset'
+        required: false
       githubToken:
         description: "Github token"
         required: true
@@ -51,13 +54,15 @@ jobs:
 
   sast:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     needs: [detect]
     if: needs.detect.outputs.docs_only != 'true'
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-      - name: semgrep-action
-        uses: semgrep/semgrep-action@713efdd345f3035192eaa63f56867b88e63e4e5d # v1
+      - name: Semgrep
+        uses: stand-sure-org/Oui-DELIVER/.github/actions/semgrep@main
+        with:
+          app-token: ${{ secrets.SEMGREP_APP_TOKEN }}
   secrets:
     needs: [detect]
     if: needs.detect.outputs.docs_only != 'true'
