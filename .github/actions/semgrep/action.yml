@@ -4,8 +4,9 @@ description: >
   Docker image). With app-token, runs `semgrep ci`: the org's policies in
   the Semgrep AppSec Platform decide which findings block, and results go
   to its dashboard. Without one (fork PRs, callers that pass no token),
-  scans with the open-source ruleset and fails on ERROR-severity findings
-  only; WARNING and INFO findings are reported but don't fail the job.
+  scans with the open-source ruleset and fails on blocking findings only
+  (ERROR, CRITICAL, HIGH); WARNING, MEDIUM and lower are reported but
+  don't fail the job.
 
 inputs:
   app-token:
