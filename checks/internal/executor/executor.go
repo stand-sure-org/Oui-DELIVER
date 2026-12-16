@@ -303,7 +303,7 @@ func runNodeAudit(ctx context.Context, opts Options) error {
 		return err
 	}
 
-	if opts.UseBun || fileExists(filepath.Join(ws, "bun.lock")) || fileExists(filepath.Join(ws, "bun.lockb")) {
+	if opts.UseBun || (!fileExists(filepath.Join(ws, "package-lock.json")) && (fileExists(filepath.Join(ws, "bun.lock")) || fileExists(filepath.Join(ws, "bun.lockb")))) {
 		return runStreaming(ctx, ws, nil, opts.Stdout, opts.Stderr, "bun", "audit")
 	}
 
@@ -318,35 +318,7 @@ func runNodeAudit(ctx context.Context, opts Options) error {
 		}
 	}
 	if len(args) == 0 {
-		level := opts.AuditLevel
-		if level == "" {
-			level = "moderate"
-		}
-		// audit-ci v8 removed CLI severity flags (--moderate/--high/--critical)
-		// in favor of JSON config files. Generate a minimal config in the
-		// writable scratch workspace.
-		cfgMap := map[string]bool{}
-		switch level {
-		case "low":
-			cfgMap["low"] = true
-			cfgMap["moderate"] = true
-			cfgMap["high"] = true
-			cfgMap["critical"] = true
-		case "moderate":
-			cfgMap["moderate"] = true
-			cfgMap["high"] = true
-			cfgMap["critical"] = true
-		case "high":
-			cfgMap["high"] = true
-			cfgMap["critical"] = true
-		case "critical":
-			cfgMap["critical"] = true
-		default:
-			cfgMap["moderate"] = true
-			cfgMap["high"] = true
-			cfgMap["critical"] = true
-		}
-		cfgBytes, err := json.Marshal(cfgMap)
+		cfgBytes, err := buildAuditCIConfig(opts.AuditLevel)
 		if err != nil {
 			return err
 		}
@@ -357,6 +329,20 @@ func runNodeAudit(ctx context.Context, opts Options) error {
 		args = append(args, "--config", genCfg)
 	}
 	return runStreaming(ctx, ws, nil, opts.Stdout, opts.Stderr, "audit-ci", args...)
+}
+
+// buildAuditCIConfig generates an audit-ci v8 JSON config containing strictly
+// one severity key (v8 includes all higher severities automatically).
+func buildAuditCIConfig(level string) ([]byte, error) {
+	if level == "" {
+		level = "moderate"
+	}
+	switch level {
+	case "low", "moderate", "high", "critical":
+		return json.Marshal(map[string]bool{level: true})
+	default:
+		return nil, fmt.Errorf("invalid audit level %q (expected: low, moderate, high, critical)", level)
+	}
 }
 
 func runNodeOutdated(ctx context.Context, opts Options) error {

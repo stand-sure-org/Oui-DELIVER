@@ -30,7 +30,7 @@ on:
         default: ""
       audit_level:
         required: false
-        description: "Minimum severity to fail: moderate, high, critical"
+        description: "Minimum severity to fail: low, moderate, high, critical (ignored when audit_config_path is set)"
         type: string
         default: "moderate"
       use_bun:
@@ -148,27 +148,37 @@ jobs:
             # Bun audit is built-in
             bun audit > audit.log
           else
-            # Build audit-ci command as array
-            AUDIT_ARGS=()
+            # audit-ci v8 removed CLI severity flags (--moderate/--high/--critical)
+            # in favor of JSON/JSONC config files. Keep audit_config_path working
+            # and generate a minimal config from audit_level when omitted.
+            GENERATED_CONFIG=""
+            cleanup_audit_config() {
+              if [ -n "$GENERATED_CONFIG" ] && [ -f "$GENERATED_CONFIG" ]; then
+                rm -f "$GENERATED_CONFIG"
+              fi
+            }
+            trap cleanup_audit_config EXIT
 
-            # Use custom config if provided
+            AUDIT_ARGS=()
             if [ -n "$AUDIT_CONFIG_PATH" ] && [ -f "$AUDIT_CONFIG_PATH" ]; then
               AUDIT_ARGS+=(--config "$AUDIT_CONFIG_PATH")
             else
-              # Use input parameters for thresholds
+              if [ -n "$AUDIT_CONFIG_PATH" ]; then
+                echo "::warning::audit_config_path '$AUDIT_CONFIG_PATH' not found; falling back to generated config for audit_level='$AUDIT_LEVEL'"
+              fi
+              GENERATED_CONFIG=$(mktemp "${RUNNER_TEMP:-/tmp}/audit-ci.XXXXXX.json")
               case "$AUDIT_LEVEL" in
-                moderate)
-                  AUDIT_ARGS+=(--moderate)
+                low|moderate|high|critical)
+                  printf '{"%s":true}\n' "$AUDIT_LEVEL" > "$GENERATED_CONFIG"
                   ;;
-                high)
-                  AUDIT_ARGS+=(--high)
-                  ;;
-                critical)
-                  AUDIT_ARGS+=(--critical)
+                *)
+                  echo "::error::Invalid audit_level '$AUDIT_LEVEL' (expected: low, moderate, high, critical)" >&2
+                  exit 1
                   ;;
               esac
+              AUDIT_ARGS+=(--config "$GENERATED_CONFIG")
             fi
-            npx --yes audit-ci "${AUDIT_ARGS[@]}" 2>&1 | tee audit.log
+            npx --yes audit-ci@8.0.0 "${AUDIT_ARGS[@]}" 2>&1 | tee audit.log
           fi
 
           # Add to step summary
