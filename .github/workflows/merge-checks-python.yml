@@ -90,13 +90,15 @@ jobs:
         with:
           python-version: ${{ inputs.python_version }}
       - name: Install dependencies and audit
+        env:
+          REQUIREMENTS_FILE: ${{ inputs.requirements_file }}
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
           pip install pip-audit
-          pip install -r ${{ inputs.requirements_file }}
+          pip install -r "$REQUIREMENTS_FILE"
           echo "### Vulnerability Report" >> $GITHUB_STEP_SUMMARY
-          pip-audit -r ${{ inputs.requirements_file }} --desc on 2>&1 | tee vuln.log
+          pip-audit -r "$REQUIREMENTS_FILE" --desc on 2>&1 | tee vuln.log
           cat vuln.log >> $GITHUB_STEP_SUMMARY
 
   outdated:
@@ -111,10 +113,12 @@ jobs:
         with:
           python-version: ${{ inputs.python_version }}
       - name: Check outdated packages
+        env:
+          REQUIREMENTS_FILE: ${{ inputs.requirements_file }}
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
-          pip install -r ${{ inputs.requirements_file }}
+          pip install -r "$REQUIREMENTS_FILE"
           echo "### Outdated Packages" >> $GITHUB_STEP_SUMMARY
           pip list --outdated --format=columns | tee outdated.log
           cat outdated.log >> $GITHUB_STEP_SUMMARY
@@ -133,10 +137,11 @@ jobs:
       - name: Check licenses
         env:
           ALLOWED_LICENSES: ${{ inputs.allowed_licenses }}
+          REQUIREMENTS_FILE: ${{ inputs.requirements_file }}
         run: |
           python -m pip install --upgrade pip
           pip install pip-licenses
-          pip install -r ${{ inputs.requirements_file }}
+          pip install -r "$REQUIREMENTS_FILE"
 
           echo "### License Report" >> $GITHUB_STEP_SUMMARY
 

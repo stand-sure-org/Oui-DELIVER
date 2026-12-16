@@ -8,7 +8,9 @@ inputs:
 runs:
   using: "composite"
   steps:
-    - run: |
-        echo "//npm.pkg.github.com/:_authToken=${{ inputs.npm_token }}" >> ~/.npmrc
+    - env:
+        NPM_TOKEN: ${{ inputs.npm_token }}
+      run: |
+        echo "//npm.pkg.github.com/:_authToken=${NPM_TOKEN}" >> ~/.npmrc
         echo "@innago-property-management:registry=https://npm.pkg.github.com" >> ~/.npmrc
       shell: bash

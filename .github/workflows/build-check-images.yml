@@ -78,10 +78,16 @@ jobs:
       - name: Determine push & tags
         id: meta
         shell: bash
+        env:
+          MATRIX_NAME: ${{ matrix.name }}
+          PUSH_INPUT: ${{ inputs.push }}
+          TAG_INPUT: ${{ inputs.tag }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
           ORG="${GITHUB_REPOSITORY_OWNER,,}"
-          IMG="ghcr.io/${ORG}/${{ matrix.name }}"
+          IMG="ghcr.io/${ORG}/${MATRIX_NAME}"
           SHORT_SHA="${GITHUB_SHA:0:12}"
 
           SHOULD_PUSH="false"
@@ -91,15 +97,15 @@ jobs:
             SHOULD_PUSH="true"
             TAGS="${IMG}:latest,${IMG}:sha-${SHORT_SHA}"
           elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-            SHOULD_PUSH="${{ inputs.push }}"
-            TAG="${{ inputs.tag }}"
+            SHOULD_PUSH="${PUSH_INPUT}"
+            TAG="${TAG_INPUT}"
             if [[ -z "$TAG" ]]; then
               TAG="${GITHUB_REF_NAME//[^a-zA-Z0-9._-]/-}"
             fi
             TAGS="${IMG}:${TAG},${IMG}:sha-${SHORT_SHA}"
-          elif [[ "${GITHUB_EVENT_NAME}" == "pull_request" && "${{ github.event.pull_request.head.repo.full_name }}" == "${GITHUB_REPOSITORY}" ]]; then
+          elif [[ "${GITHUB_EVENT_NAME}" == "pull_request" && "${PR_HEAD_REPO}" == "${GITHUB_REPOSITORY}" ]]; then
             SHOULD_PUSH="true"
-            TAGS="${IMG}:pr-${{ github.event.pull_request.number }},${IMG}:sha-${SHORT_SHA}"
+            TAGS="${IMG}:pr-${PR_NUMBER},${IMG}:sha-${SHORT_SHA}"
           fi
 
           echo "should_push=${SHOULD_PUSH}" >> "$GITHUB_OUTPUT"

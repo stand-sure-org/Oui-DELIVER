@@ -155,7 +155,9 @@ jobs:
         run: uv sync --group dev
 
       - name: Lint
-        run: uv run ruff check ${{ inputs.package_name }}/
+        env:
+          PACKAGE_NAME: ${{ inputs.package_name }}
+        run: uv run ruff check "${PACKAGE_NAME}/"
 
       - name: Type check
         run: uv run ty check
@@ -222,17 +224,21 @@ jobs:
 
       - name: Create Job Summary
         if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          VERSION: ${{ needs.version.outputs.version }}
+          IMAGE_NAME: ${{ inputs.imageName }}
         run: |
           echo "## Build Summary" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "| Metric | Value |" >> $GITHUB_STEP_SUMMARY
           echo "|--------|-------|" >> $GITHUB_STEP_SUMMARY
-          echo "| Status | ${{ job.status }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Version | ${{ needs.version.outputs.version }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Repository | ${{ github.repository }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Branch | ${{ github.ref_name }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Commit | ${{ github.sha }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Image | ghcr.io/${{ github.repository_owner }}/${{ inputs.imageName }}:${{ needs.version.outputs.version }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Status | ${JOB_STATUS} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Version | ${VERSION} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Repository | ${GITHUB_REPOSITORY} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Branch | ${GITHUB_REF_NAME} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Commit | ${GITHUB_SHA} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Image | ghcr.io/${GITHUB_REPOSITORY_OWNER}/${IMAGE_NAME}:${VERSION} |" >> $GITHUB_STEP_SUMMARY
 
   generate_provenance:
     needs: docker-publish

@@ -46,8 +46,8 @@ jobs:
           echo "Next tag: $NEW_TAG"
           # Prefer the triggering ref when it's a tag push — git describe
           # picks the oldest tag when multiple tags point to the same commit.
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            TAG="${{ github.ref_name }}"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            TAG="$GITHUB_REF_NAME"
           else
             TAG=$(git describe --exact-match --tags || echo "")
           fi
@@ -69,15 +69,15 @@ jobs:
             BRANCH=$(git branch --show-current)
             if [ "$BRANCH" == "main" ]; then
               echo "rc"
-              export VERSION="$NEW_TAG-rc-${{ github.run_number }}"
-              export ASSEMBLY_VERSION="$NEW_TAG.${{ github.run_number }}"
+              export VERSION="$NEW_TAG-rc-${GITHUB_RUN_NUMBER}"
+              export ASSEMBLY_VERSION="$NEW_TAG.${GITHUB_RUN_NUMBER}"
             else
               echo "feat"
               echo "Current branch (raw): $BRANCH_RAW"
               BRANCH_SANITIZED=$(echo "$BRANCH_RAW" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9\/-]+/-/g' | sed -E 's/^-+|-+$//g' | sed -E 's/\/+/-/g')
               echo "Current branch (sanitized): $BRANCH_SANITIZED"
-              export VERSION="$NEW_TAG-feat-${BRANCH_SANITIZED}-${{ github.run_number }}"
-              export ASSEMBLY_VERSION="$NEW_TAG.${{ github.run_number }}"
+              export VERSION="$NEW_TAG-feat-${BRANCH_SANITIZED}-${GITHUB_RUN_NUMBER}"
+              export ASSEMBLY_VERSION="$NEW_TAG.${GITHUB_RUN_NUMBER}"
             fi
           else
             echo "tagged"
