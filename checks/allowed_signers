@@ -1,0 +1,9 @@
+# Allowed OpenSSH signing keys for oui-check attestations (namespace: oui-check.v1).
+#
+# Generate a per-machine Ed25519 key with:
+#   oui-check keygen --out /etc/oui-check/signing_key --principal <machine-name>
+#
+# Then append the printed line below in the format:
+#   <principal> namespaces="oui-check.v1" ssh-ed25519 AAAA...
+#
+# Tagged / SLSA releases ALWAYS ignore cached attestations regardless of entries here.

@@ -1,0 +1,58 @@
+name: GC Check Attestations
+
+on:
+  schedule:
+    # Weekly on Sundays at 04:17 UTC
+    - cron: "17 4 * * 0"
+  workflow_dispatch:
+    inputs:
+      max_age_days:
+        description: "Delete attestation versions older than N days"
+        type: number
+        default: 30
+      dry_run:
+        description: "Log versions that would be deleted without deleting"
+        type: boolean
+        default: false
+
+permissions:
+  packages: write
+
+jobs:
+  prune:
+    name: Prune stale GHCR attestations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Prune versions older than retention window
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ORG: ${{ github.repository_owner }}
+          MAX_AGE_DAYS: ${{ inputs.max_age_days || 30 }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          CUTOFF=$(date -u -d "${MAX_AGE_DAYS} days ago" +"%Y-%m-%dT%H:%M:%SZ")
+          echo "Pruning oui-check-attestations in org=${ORG} older than ${CUTOFF} (dry_run=${DRY_RUN})"
+
+          VERSIONS=$(gh api --paginate "orgs/${ORG}/packages/container/oui-check-attestations/versions" \
+            --jq ".[] | select(.created_at < \"${CUTOFF}\") | .id" 2>/dev/null || true)
+
+          if [[ -z "$VERSIONS" ]]; then
+            echo "No expired attestation versions found."
+            exit 0
+          fi
+
+          COUNT=0
+          while IFS= read -r vid; do
+            [[ -z "$vid" ]] && continue
+            if [[ "$DRY_RUN" == "true" ]]; then
+              echo "[dry-run] would delete version id=${vid}"
+            else
+              gh api -X DELETE "orgs/${ORG}/packages/container/oui-check-attestations/versions/${vid}"
+              echo "deleted version id=${vid}"
+            fi
+            COUNT=$((COUNT + 1))
+          done <<< "$VERSIONS"
+          echo "Processed ${COUNT} expired versions."
