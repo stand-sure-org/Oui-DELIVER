@@ -11,7 +11,11 @@ inputs:
   githubToken:
     required: true
     description: "Github Token for publish"
-  
+  npmToken:
+    required: false
+    description: "Token exposed as NODE_AUTH_TOKEN for private GitHub Packages npm deps (e.g. org secret CLASSIC_PACKAGE_PULL). Falls back to githubToken when empty."
+    default: ""
+
   testProjectPath:
     required: true
     description: "Test project discovery is from the solution if this is not set."
@@ -31,6 +35,8 @@ runs:
         GHCR_USER: ${{ github.actor }}
         GHCR_TOKEN: ${{ inputs.githubToken }}
         GITHUB_TOKEN: ${{ inputs.githubToken }}
+        # Consumed by a project .npmrc: //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+        NODE_AUTH_TOKEN: ${{ inputs.npmToken || inputs.githubToken }}
       run: |
         npm ci
         npm run build
