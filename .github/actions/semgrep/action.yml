@@ -42,5 +42,5 @@ runs:
       run: |
         report="$RUNNER_TEMP/semgrep.json"
         pipx run --spec "semgrep==${SEMGREP_VERSION}" semgrep scan \
-          --config "$SEMGREP_CONFIG" --metrics=off --json-output="$report"
-        "$GITHUB_ACTION_PATH/gate.sh" "$report" || true
+          --config "$SEMGREP_CONFIG" --metrics=off --json-output="$report"  || true
+        "$GITHUB_ACTION_PATH/gate.sh" "$report"
