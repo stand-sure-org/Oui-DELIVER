@@ -44,11 +44,11 @@ jobs:
     needs: [detect]
     if: needs.detect.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-      - name: semgrep-action
-        uses: semgrep/semgrep-action@713efdd345f3035192eaa63f56867b88e63e4e5d # v1
+      - name: Semgrep
+        uses: stand-sure-org/Oui-DELIVER/.github/actions/semgrep@main
   secrets:
     needs: [detect]
     if: needs.detect.outputs.docs_only != 'true'

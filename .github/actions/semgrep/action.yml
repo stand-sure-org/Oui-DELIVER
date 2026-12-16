@@ -1,0 +1,30 @@
+name: Semgrep SAST
+description: >
+  Scan the checked-out code with Semgrep's open-source CLI and fail on
+  ERROR-severity findings. WARNING and INFO findings are listed in the log
+  and the step summary but don't fail the job. Needs no Semgrep account,
+  token or Docker image: the CLI is installed from PyPI.
+
+inputs:
+  version:
+    description: "Semgrep version to install from PyPI"
+    required: false
+    default: "1.189.0"
+  config:
+    description: "Semgrep ruleset (registry name or path)"
+    required: false
+    default: "p/default"
+
+runs:
+  using: composite
+  steps:
+    - name: Scan
+      shell: bash
+      env:
+        SEMGREP_VERSION: ${{ inputs.version }}
+        SEMGREP_CONFIG: ${{ inputs.config }}
+      run: |
+        report="$RUNNER_TEMP/semgrep.json"
+        pipx run --spec "semgrep==${SEMGREP_VERSION}" semgrep scan \
+          --config "$SEMGREP_CONFIG" --metrics=off --json-output="$report"
+        "$GITHUB_ACTION_PATH/gate.sh" "$report"

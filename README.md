@@ -239,7 +239,7 @@ flowchart TD
 
     subgraph "sast job"
         B_Start[Start sast] --> B_Checkout[Checkout code]
-        B_Checkout --> B_Semgrep[semgrep-action]
+        B_Checkout --> B_Semgrep[Semgrep CLI scan]
         B_Semgrep --> B_End[End sast]
     end
 
