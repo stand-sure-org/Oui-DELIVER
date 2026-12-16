@@ -13,6 +13,9 @@ on:
         description: "Path to the ignored packages JSON file"
         type: string
     secrets: 
+      SEMGREP_APP_TOKEN:
+        description: 'Semgrep AppSec Platform token; without it, sast runs the open-source ruleset'
+        required: false
       githubToken:
         description: "Github token"
         required: true
@@ -49,6 +52,8 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - name: Semgrep
         uses: stand-sure-org/Oui-DELIVER/.github/actions/semgrep@main
+        with:
+          app-token: ${{ secrets.SEMGREP_APP_TOKEN }}
   secrets:
     needs: [detect]
     if: needs.detect.outputs.docs_only != 'true'

@@ -1,24 +1,39 @@
 name: Semgrep SAST
 description: >
-  Scan the checked-out code with Semgrep's open-source CLI and fail on
-  ERROR-severity findings. WARNING and INFO findings are listed in the log
-  and the step summary but don't fail the job. Needs no Semgrep account,
-  token or Docker image: the CLI is installed from PyPI.
+  Scan the checked-out code with the Semgrep CLI, installed from PyPI (no
+  Docker image). With app-token, runs `semgrep ci`: the org's policies in
+  the Semgrep AppSec Platform decide which findings block, and results go
+  to its dashboard. Without one (fork PRs, callers that pass no token),
+  scans with the open-source ruleset and fails on ERROR-severity findings
+  only; WARNING and INFO findings are reported but don't fail the job.
 
 inputs:
+  app-token:
+    description: "Semgrep AppSec Platform token (SEMGREP_APP_TOKEN). Empty = open-source scan."
+    required: false
+    default: ""
   version:
     description: "Semgrep version to install from PyPI"
     required: false
     default: "1.189.0"
   config:
-    description: "Semgrep ruleset (registry name or path)"
+    description: "Ruleset for the scan without a token (registry name or path)"
     required: false
     default: "p/default"
 
 runs:
   using: composite
   steps:
-    - name: Scan
+    - name: Scan with the Semgrep AppSec Platform
+      if: inputs.app-token != ''
+      shell: bash
+      env:
+        SEMGREP_APP_TOKEN: ${{ inputs.app-token }}
+        SEMGREP_VERSION: ${{ inputs.version }}
+      run: pipx run --spec "semgrep==${SEMGREP_VERSION}" semgrep ci
+
+    - name: Scan with the open-source ruleset
+      if: inputs.app-token == ''
       shell: bash
       env:
         SEMGREP_VERSION: ${{ inputs.version }}

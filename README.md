@@ -106,7 +106,10 @@ Automatically assess deployment risk for pull requests using Claude AI:
 
 All workflows include comprehensive security checks:
 
-- ✅ **SAST**: Static application security testing with Semgrep
+- ✅ **SAST**: Static application security testing with Semgrep. Pass the org secret
+  (`SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}`, or `secrets: inherit`) to the
+  merge-checks workflows to run `semgrep ci` under the org's Semgrep AppSec Platform
+  policies. Without it, `sast` scans with `p/default` and fails on ERROR findings only.
 - ✅ **Secret Scanning**: GitLeaks integration
 - ✅ **Vulnerability Scanning**: Dependency vulnerability checks
 - ✅ **License Validation**: Automated license compliance

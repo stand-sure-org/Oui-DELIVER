@@ -45,6 +45,9 @@ on:
         type: string
         default: ""
     secrets:
+      SEMGREP_APP_TOKEN:
+        description: 'Semgrep AppSec Platform token; without it, sast runs the open-source ruleset'
+        required: false
       githubToken:
         description: "GitHub token for API access"
         required: false
@@ -145,6 +148,8 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - name: Semgrep
         uses: stand-sure-org/Oui-DELIVER/.github/actions/semgrep@main
+        with:
+          app-token: ${{ secrets.SEMGREP_APP_TOKEN }}
 
   secrets:
     needs: [verify-attestations]
