@@ -178,17 +178,19 @@ jobs:
         env:
           VERSION: ${{ steps.pep440.outputs.version }}
           SEMVER: ${{ needs.version.outputs.version }}
+          JOB_STATUS: ${{ job.status }}
+          RUN_TESTS: ${{ inputs.run_tests }}
         run: |
           {
             echo "## Python distribution build"
             echo ""
             echo "| Metric | Value |"
             echo "|--------|-------|"
-            echo "| Status | ${{ job.status }} |"
+            echo "| Status | ${JOB_STATUS} |"
             echo "| Version (PEP 440) | ${VERSION} |"
             echo "| Version (semver.yml) | ${SEMVER} |"
-            echo "| Tests run | ${{ inputs.run_tests }} |"
-            echo "| Repository | ${{ github.repository }} |"
-            echo "| Ref | ${{ github.ref_name }} |"
-            echo "| Commit | ${{ github.sha }} |"
+            echo "| Tests run | ${RUN_TESTS} |"
+            echo "| Repository | ${GITHUB_REPOSITORY} |"
+            echo "| Ref | ${GITHUB_REF_NAME} |"
+            echo "| Commit | ${GITHUB_SHA} |"
           } >> "$GITHUB_STEP_SUMMARY"

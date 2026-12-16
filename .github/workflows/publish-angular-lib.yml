@@ -64,17 +64,24 @@ jobs:
 
       - name: Create Job Summary
         if: always()
+        env:
+          SUMMARY_TITLE: ${{ inputs.skip_publish && 'Build & Test' || 'Publish' }}
+          JOB_STATUS: ${{ job.status }}
+          MODE: ${{ inputs.skip_publish && 'Build & Test Only' || 'Build, Test & Publish' }}
+          VERSION: ${{ needs.version.outputs.version }}
+          NODE_VERSION: ${{ inputs.node_version }}
+          WORKSPACE_PATH: ${{ inputs.workspace_path }}
         run: |
-          echo "## Angular Library ${{ inputs.skip_publish && 'Build & Test' || 'Publish' }} Summary" >> $GITHUB_STEP_SUMMARY
+          echo "## Angular Library ${SUMMARY_TITLE} Summary" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "| Metric | Value |" >> $GITHUB_STEP_SUMMARY
           echo "|--------|-------|" >> $GITHUB_STEP_SUMMARY
-          echo "| Status | ${{ job.status }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Mode | ${{ inputs.skip_publish && 'Build & Test Only' || 'Build, Test & Publish' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Version | ${{ needs.version.outputs.version }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Repository | ${{ github.repository }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Branch | ${{ github.ref_name }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Commit | ${{ github.sha }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Node Version | ${{ inputs.node_version }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Workspace | ${{ inputs.workspace_path }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Status | ${JOB_STATUS} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Mode | ${MODE} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Version | ${VERSION} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Repository | ${GITHUB_REPOSITORY} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Branch | ${GITHUB_REF_NAME} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Commit | ${GITHUB_SHA} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Node Version | ${NODE_VERSION} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Workspace | ${WORKSPACE_PATH} |" >> $GITHUB_STEP_SUMMARY
           echo "| Library | All version-bumped libraries |" >> $GITHUB_STEP_SUMMARY

@@ -53,12 +53,14 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Validate repository context
+        env:
+          REQUESTED_REPOSITORY: ${{ inputs.repository }}
         run: |
           set -euo pipefail
-          if [ "${{ inputs.repository }}" != "${{ github.repository }}" ]; then
+          if [ "${REQUESTED_REPOSITORY}" != "${GITHUB_REPOSITORY}" ]; then
             echo "ERROR: Repository mismatch!"
-            echo "  inputs.repository: ${{ inputs.repository }}"
-            echo "  github.repository: ${{ github.repository }}"
+            echo "  inputs.repository: ${REQUESTED_REPOSITORY}"
+            echo "  github.repository: ${GITHUB_REPOSITORY}"
             echo ""
             echo "This workflow must run in the target repository's context."
             echo "Use kaizen-sweep-caller.yml in the target repo instead."

@@ -54,12 +54,14 @@ runs:
     - name: Detect release context
       id: context
       shell: bash
+      env:
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       run: |
         set -euo pipefail
-        if [[ "${{ github.ref }}" == "refs/heads/main" ]] || \
-           [[ "${{ github.ref }}" == "refs/heads/master" ]] || \
-           [[ "${{ github.ref }}" == refs/heads/${{ github.event.repository.default_branch }} ]] || \
-           [[ "${{ github.ref }}" == refs/tags/* ]]; then
+        if [[ "$GITHUB_REF" == "refs/heads/main" ]] || \
+           [[ "$GITHUB_REF" == "refs/heads/master" ]] || \
+           [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]] || \
+           [[ "$GITHUB_REF" == refs/tags/* ]]; then
           echo "is_release=true" >> $GITHUB_OUTPUT
         else
           echo "is_release=false" >> $GITHUB_OUTPUT

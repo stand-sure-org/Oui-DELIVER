@@ -125,5 +125,7 @@ jobs:
           MIX_ENV: test
 
       - name: Run Credo
-        run: mix credo ${{ inputs.credo_strict && '--strict' || '' }}
+        env:
+          CREDO_FLAGS: ${{ inputs.credo_strict && '--strict' || '' }}
+        run: mix credo ${CREDO_FLAGS:+"$CREDO_FLAGS"}
         continue-on-error: true

@@ -259,7 +259,12 @@ jobs:
 
       - name: Run tests
         if: ${{ !inputs.use_container_checks }}
-        run: go test ${{ inputs.test_flags }} ./...
+        env:
+          GO_TEST_FLAGS: ${{ inputs.test_flags }}
+        run: |
+          # GO_TEST_FLAGS is a space-separated flag list; word splitting is intended.
+          # shellcheck disable=SC2086
+          go test $GO_TEST_FLAGS ./...
 
   lint:
     needs: [detect, verify-attestations]

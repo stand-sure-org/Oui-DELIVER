@@ -47,10 +47,12 @@ jobs:
         run: pip install pyyaml
 
       - name: Validate inputs
+        env:
+          REPO_OVERRIDE: ${{ inputs.repo_override }}
+          HOUR_OVERRIDE: ${{ inputs.hour_override }}
         run: |
           set -euo pipefail
           # Validate repo_override if provided (alphanumeric, hyphens, underscores only)
-          REPO_OVERRIDE="${{ inputs.repo_override }}"
           if [ -n "$REPO_OVERRIDE" ]; then
             if ! echo "$REPO_OVERRIDE" | grep -qE '^[a-zA-Z0-9_-]+$'; then
               echo "Error: repo_override must contain only alphanumeric characters, hyphens, and underscores"
@@ -59,7 +61,6 @@ jobs:
           fi
 
           # Validate hour_override if provided (0-167)
-          HOUR_OVERRIDE="${{ inputs.hour_override }}"
           if [ -n "$HOUR_OVERRIDE" ]; then
             if ! echo "$HOUR_OVERRIDE" | grep -qE '^[0-9]+$'; then
               echo "Error: hour_override must be a number"
@@ -123,12 +124,16 @@ jobs:
           fi
 
       - name: Summary
+        env:
+          SELECTED_HOUR: ${{ steps.select.outputs.hour }}
+          SELECTED_REPOS: ${{ steps.select.outputs.repos || 'None (outside active window)' }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
         run: |
           echo "## Kaizen Sweep Dispatch Summary" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Hour:** ${{ steps.select.outputs.hour }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Selected Repos:** ${{ steps.select.outputs.repos || 'None (outside active window)' }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Dry Run:** ${{ inputs.dry_run || 'false' }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Hour:** ${SELECTED_HOUR}" >> $GITHUB_STEP_SUMMARY
+          echo "**Selected Repos:** ${SELECTED_REPOS}" >> $GITHUB_STEP_SUMMARY
+          echo "**Dry Run:** ${DRY_RUN}" >> $GITHUB_STEP_SUMMARY
 
   dispatch-sweeps:
     needs: select-and-dispatch
@@ -145,8 +150,9 @@ jobs:
         id: topic-check
         env:
           GH_TOKEN: ${{ secrets.ORG_NUGET_PUSH || secrets.GITHUB_TOKEN }}
+          REPO_NAME: ${{ matrix.repo }}
         run: |
-          TARGET_REPO="innago-property-management/${{ matrix.repo }}"
+          TARGET_REPO="innago-property-management/${REPO_NAME}"
           REQUIRED_TOPIC="kaizen-enabled"
 
           echo "Checking if $TARGET_REPO has topic: $REQUIRED_TOPIC"
@@ -167,15 +173,17 @@ jobs:
         if: steps.topic-check.outputs.has_topic == 'true'
         env:
           GH_TOKEN: ${{ secrets.ORG_NUGET_PUSH || secrets.GITHUB_TOKEN }}
+          REPO_NAME: ${{ matrix.repo }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
         run: |
-          echo "Dispatching Kaizen Sweep for: ${{ matrix.repo }}"
-          TARGET_REPO="innago-property-management/${{ matrix.repo }}"
+          echo "Dispatching Kaizen Sweep for: ${REPO_NAME}"
+          TARGET_REPO="innago-property-management/${REPO_NAME}"
 
           # Dispatch the kaizen-sweep workflow IN THE TARGET REPO
           # The target repo must have kaizen-sweep.yml (copy from kaizen-sweep-caller.yml)
           if gh workflow run kaizen-sweep.yml \
             --repo "$TARGET_REPO" \
-            -f dry_run="${{ inputs.dry_run || 'false' }}" 2>/dev/null; then
+            -f dry_run="${DRY_RUN}" 2>/dev/null; then
             echo "Dispatched sweep for $TARGET_REPO"
           else
             echo "Failed to dispatch for $TARGET_REPO"
@@ -184,15 +192,19 @@ jobs:
           fi
 
       - name: Record dispatch
+        env:
+          HAS_TOPIC: ${{ steps.topic-check.outputs.has_topic }}
+          REPO_NAME: ${{ matrix.repo }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
         run: |
-          if [ "${{ steps.topic-check.outputs.has_topic }}" = "true" ]; then
-            echo "## Dispatched: ${{ matrix.repo }}" >> $GITHUB_STEP_SUMMARY
-            echo "- Repository: innago-property-management/${{ matrix.repo }}" >> $GITHUB_STEP_SUMMARY
-            echo "- Dry Run: ${{ inputs.dry_run || 'false' }}" >> $GITHUB_STEP_SUMMARY
+          if [ "${HAS_TOPIC}" = "true" ]; then
+            echo "## Dispatched: ${REPO_NAME}" >> $GITHUB_STEP_SUMMARY
+            echo "- Repository: innago-property-management/${REPO_NAME}" >> $GITHUB_STEP_SUMMARY
+            echo "- Dry Run: ${DRY_RUN}" >> $GITHUB_STEP_SUMMARY
             echo "- Time: $(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> $GITHUB_STEP_SUMMARY
           else
-            echo "## Skipped: ${{ matrix.repo }}" >> $GITHUB_STEP_SUMMARY
-            echo "- Repository: innago-property-management/${{ matrix.repo }}" >> $GITHUB_STEP_SUMMARY
+            echo "## Skipped: ${REPO_NAME}" >> $GITHUB_STEP_SUMMARY
+            echo "- Repository: innago-property-management/${REPO_NAME}" >> $GITHUB_STEP_SUMMARY
             echo "- Reason: Missing required topic 'kaizen-enabled'" >> $GITHUB_STEP_SUMMARY
             echo "- Time: $(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> $GITHUB_STEP_SUMMARY
           fi

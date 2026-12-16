@@ -323,19 +323,25 @@ jobs:
 
       - name: Create Job Summary
         if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          VERSION: ${{ needs.version.outputs.version }}
+          SKIP_TESTS: ${{ needs.detect.outputs.skip_tests }}
+          HAS_PACKAGE: ${{ needs.detect.outputs.has_package }}
+          HAS_DOCKER: ${{ needs.detect.outputs.has_docker }}
         run: |
           echo "## Build Summary" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "| Metric | Value |" >> $GITHUB_STEP_SUMMARY
           echo "|--------|-------|" >> $GITHUB_STEP_SUMMARY
-          echo "| Status | ${{ job.status }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Version | ${{ needs.version.outputs.version }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Repository | ${{ github.repository }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Branch | ${{ github.ref_name }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Commit | ${{ github.sha }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Skip Tests | ${{ needs.detect.outputs.skip_tests }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Has Package | ${{ needs.detect.outputs.has_package }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Has Docker | ${{ needs.detect.outputs.has_docker }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Status | ${JOB_STATUS} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Version | ${VERSION} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Repository | ${GITHUB_REPOSITORY} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Branch | ${GITHUB_REF_NAME} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Commit | ${GITHUB_SHA} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Skip Tests | ${SKIP_TESTS} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Has Package | ${HAS_PACKAGE} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Has Docker | ${HAS_DOCKER} |" >> $GITHUB_STEP_SUMMARY
 
   generate_provenance:
     needs: build
