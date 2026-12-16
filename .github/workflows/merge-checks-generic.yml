@@ -19,19 +19,105 @@ on:
         description: "Minimum severity to report: error, warning, info, style (default: warning)"
         type: string
         default: "warning"
+      use_container_checks:
+        required: false
+        description: "Opt-in: run checks via Oui-DELIVER container image and verify signed GHCR attestations to short-circuit unchanged inputs"
+        type: boolean
+        default: false
+      check_image:
+        required: false
+        description: "Container image for containerized checks (recommended: digest-pinned ghcr.io/stand-sure-org/oui-checks-generic-lite@sha256:...)"
+        type: string
+        default: "ghcr.io/stand-sure-org/oui-checks-generic-lite:latest"
+      attestation_store:
+        required: false
+        description: "OCI attestation store URI (e.g. oci://ghcr.io/stand-sure-org/oui-check-attestations)"
+        type: string
+        default: "oci://ghcr.io/stand-sure-org/oui-check-attestations"
+      allowed_signers_path:
+        required: false
+        description: "Path in caller repo to allowed_signers file (optional; falls back to Oui-DELIVER checks/allowed_signers)"
+        type: string
+        default: ""
     secrets:
       githubToken:
         description: "GitHub token for API access"
         required: false
 
-permissions:
-  contents: read
+# No top-level permissions override so caller permissions (e.g. packages: read) are preserved.
 
 concurrency:
   group: merge-checks-generic-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  verify-attestations:
+    name: Verify Cached Attestations
+    if: ${{ inputs.use_container_checks }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      cached_gitleaks: ${{ steps.check.outputs.cached_gitleaks }}
+      cached_shellcheck: ${{ steps.check.outputs.cached_shellcheck }}
+      image_digest: ${{ steps.check.outputs.image_digest }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 10
+
+      - name: Login to GHCR
+        uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.githubToken || secrets.GITHUB_TOKEN }}
+
+      - name: Verify signed attestations in GHCR
+        id: check
+        shell: bash
+        env:
+          CHECK_IMAGE: ${{ inputs.check_image }}
+          ATTEST_STORE: ${{ inputs.attestation_store }}
+          ALLOWED_SIGNERS_PATH: ${{ inputs.allowed_signers_path }}
+          SHELLCHECK_SEV: ${{ inputs.shellcheck_severity }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          docker pull "$CHECK_IMAGE"
+          IMG_DIGEST=$(docker image inspect --format '{{if .RepoDigests}}{{index .RepoDigests 0}}{{else}}{{.Id}}{{end}}' "$CHECK_IMAGE" | sed 's/.*@//')
+          echo "image_digest=${IMG_DIGEST}" >> "$GITHUB_OUTPUT"
+
+          CID=$(docker create "$CHECK_IMAGE")
+          docker cp "${CID}:/usr/local/bin/oui-check" /tmp/oui-check
+          docker cp "${CID}:/usr/local/bin/oras" /tmp/oras
+          docker rm "$CID"
+          chmod +x /tmp/oui-check /tmp/oras
+          export PATH="/tmp:${PATH}"
+
+          SIGNERS="$ALLOWED_SIGNERS_PATH"
+          if [[ -z "$SIGNERS" || ! -f "$SIGNERS" ]]; then
+            echo "No allowed_signers file found; skipping cache lookup."
+            echo "cached_gitleaks=false" >> "$GITHUB_OUTPUT"
+            echo "cached_shellcheck=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          for chk in gitleaks shellcheck; do
+            if /tmp/oui-check verify \
+              --repo . \
+              --ref HEAD \
+              --check "$chk" \
+              --image-digest "$IMG_DIGEST" \
+              --store "$ATTEST_STORE" \
+              --allowed-signers "$SIGNERS" \
+              --shellcheck-severity "$SHELLCHECK_SEV" \
+              --ref-type "$REF_TYPE"; then
+              echo "cached_${chk}=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "cached_${chk}=false" >> "$GITHUB_OUTPUT"
+            fi
+          done
+
   sast:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -41,12 +127,16 @@ jobs:
         uses: semgrep/semgrep-action@713efdd345f3035192eaa63f56867b88e63e4e5d # v1
 
   secrets:
+    needs: [verify-attestations]
+    if: ${{ !cancelled() && (!inputs.use_container_checks || needs.verify-attestations.outputs.cached_gitleaks != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     container:
       image: ghcr.io/gitleaks/gitleaks:latest
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 10
       - name: GitLeaks
         shell: bash
         env:
@@ -60,7 +150,8 @@ jobs:
           gitleaks git --verbose --log-level trace --log-opts="-n 10"
 
   shellcheck:
-    if: ${{ inputs.shellcheck_enabled }}
+    needs: [verify-attestations]
+    if: ${{ !cancelled() && inputs.shellcheck_enabled && (!inputs.use_container_checks || needs.verify-attestations.outputs.cached_shellcheck != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
