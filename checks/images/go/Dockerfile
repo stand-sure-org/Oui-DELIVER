@@ -7,7 +7,10 @@
 # Build from checks/:
 #   docker build -f images/go/Dockerfile -t oui-check-go:local .
 
-FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS oui-builder
+# Both stages use Go 1.26 for version alignment. The runtime stage uses Debian
+# bookworm (glibc) because `go test -race` requires glibc on linux/amd64 and
+# linux/arm64 (musl/Alpine does not support the Go race detector).
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS oui-builder
 ARG TARGETOS=linux
 ARG TARGETARCH
 WORKDIR /src

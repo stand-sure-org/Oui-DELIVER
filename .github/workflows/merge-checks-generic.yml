@@ -21,12 +21,17 @@ on:
         default: "warning"
       use_container_checks:
         required: false
-        description: "Opt-in: run checks via Oui-DELIVER container image and verify signed GHCR attestations to short-circuit unchanged inputs"
+        description: "Opt-in: verify signed GHCR attestations to short-circuit unchanged inputs (requires caller permissions: contents: read, packages: read)"
         type: boolean
         default: false
       check_image:
         required: false
-        description: "Container image for containerized checks (recommended: digest-pinned ghcr.io/stand-sure-org/oui-checks-generic-lite@sha256:...)"
+        description: "Container image for generic checks (recommended: digest-pinned ghcr.io/stand-sure-org/oui-checks-generic-lite@sha256:...)"
+        type: string
+        default: "ghcr.io/stand-sure-org/oui-checks-generic-lite:latest"
+      verifier_image:
+        required: false
+        description: "Lightweight image used by verify-attestations to extract oui-check, oras, and bundled allowed_signers"
         type: string
         default: "ghcr.io/stand-sure-org/oui-checks-generic-lite:latest"
       attestation_store:
@@ -36,7 +41,7 @@ on:
         default: "oci://ghcr.io/stand-sure-org/oui-check-attestations"
       allowed_signers_path:
         required: false
-        description: "Path in caller repo to allowed_signers file (optional; falls back to Oui-DELIVER checks/allowed_signers)"
+        description: "Path in caller repo to allowed_signers file (optional; falls back to /etc/oui-check/allowed_signers bundled in verifier_image)"
         type: string
         default: ""
     secrets:
@@ -44,7 +49,8 @@ on:
         description: "GitHub token for API access"
         required: false
 
-# No top-level permissions override so caller permissions (e.g. packages: read) are preserved.
+# No top-level permissions override so caller permissions (contents: read, and
+# packages: read when use_container_checks is true) are preserved.
 
 concurrency:
   group: merge-checks-generic-${{ github.ref }}
@@ -77,26 +83,38 @@ jobs:
         shell: bash
         env:
           CHECK_IMAGE: ${{ inputs.check_image }}
+          VERIFIER_IMAGE: ${{ inputs.verifier_image }}
           ATTEST_STORE: ${{ inputs.attestation_store }}
           ALLOWED_SIGNERS_PATH: ${{ inputs.allowed_signers_path }}
           SHELLCHECK_SEV: ${{ inputs.shellcheck_severity }}
           REF_TYPE: ${{ github.ref_type }}
         run: |
           set -euo pipefail
-          docker pull "$CHECK_IMAGE"
-          IMG_DIGEST=$(docker image inspect --format '{{if .RepoDigests}}{{index .RepoDigests 0}}{{else}}{{.Id}}{{end}}' "$CHECK_IMAGE" | sed 's/.*@//')
-          echo "image_digest=${IMG_DIGEST}" >> "$GITHUB_OUTPUT"
-
-          CID=$(docker create "$CHECK_IMAGE")
+          # Pull only the lightweight verifier image (~50MB compressed) to extract
+          # oui-check, oras, and the bundled fleet allowed_signers fallback.
+          docker pull --quiet "$VERIFIER_IMAGE"
+          CID=$(docker create "$VERIFIER_IMAGE")
           docker cp "${CID}:/usr/local/bin/oui-check" /tmp/oui-check
           docker cp "${CID}:/usr/local/bin/oras" /tmp/oras
-          docker rm "$CID"
+          docker cp "${CID}:/etc/oui-check/allowed_signers" /tmp/default_allowed_signers 2>/dev/null || true
+          docker rm "$CID" >/dev/null
           chmod +x /tmp/oui-check /tmp/oras
           export PATH="/tmp:${PATH}"
 
+          # Resolve CHECK_IMAGE digest without pulling CHECK_IMAGE.
+          if [[ "$CHECK_IMAGE" == *@sha256:* ]]; then
+            IMG_DIGEST="sha256:${CHECK_IMAGE##*@sha256:}"
+          else
+            IMG_DIGEST=$(/tmp/oras resolve "$CHECK_IMAGE")
+          fi
+          echo "image_digest=${IMG_DIGEST}" >> "$GITHUB_OUTPUT"
+
           SIGNERS="$ALLOWED_SIGNERS_PATH"
           if [[ -z "$SIGNERS" || ! -f "$SIGNERS" ]]; then
-            echo "No allowed_signers file found; skipping cache lookup."
+            SIGNERS="/tmp/default_allowed_signers"
+          fi
+          if [[ ! -f "$SIGNERS" ]] || ! grep -qEv '^\s*(#|$)' "$SIGNERS"; then
+            echo "No active entries in allowed_signers; skipping cache lookup."
             echo "cached_gitleaks=false" >> "$GITHUB_OUTPUT"
             echo "cached_shellcheck=false" >> "$GITHUB_OUTPUT"
             exit 0
@@ -118,6 +136,8 @@ jobs:
             fi
           done
 
+  # Intentionally excluded from verify-attestations short-circuiting:
+  # Semgrep SAST always runs directly in CI so rule updates are applied on every PR.
   sast:
     runs-on: ubuntu-latest
     timeout-minutes: 5

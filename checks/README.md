@@ -82,7 +82,7 @@ To share signed attestations across multiple machines and GitHub Actions PR runs
      --signing-key ~/.config/oui-check/signing_key \
      --allowed-signers ~/.config/oui-check/allowed_signers
    ```
-3. **CI verification gate** (in a PR workflow job):
+3. **CI verification gate** (in a PR workflow job — note that callers enabling `use_container_checks: true` must grant `permissions: { contents: read, packages: read }` so `verify-attestations` can pull the lightweight verifier image and read GHCR attestations):
    ```bash
    oui-check verify \
      --repo . \

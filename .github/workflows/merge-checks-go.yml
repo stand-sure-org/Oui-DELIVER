@@ -26,14 +26,19 @@ on:
         default: "."
       use_container_checks:
         required: false
-        description: "Opt-in: run checks via Oui-DELIVER Go check image and verify signed GHCR attestations to short-circuit unchanged inputs"
+        description: "Opt-in: run checks via Oui-DELIVER Go check image and verify signed GHCR attestations to short-circuit unchanged inputs (requires caller permissions: contents: read, packages: read)"
         type: boolean
         default: false
       check_image:
         required: false
-        description: "Container image for containerized Go checks"
+        description: "Container image for containerized Go checks (recommended: digest-pinned ghcr.io/stand-sure-org/oui-checks-go@sha256:...)"
         type: string
         default: "ghcr.io/stand-sure-org/oui-checks-go:latest"
+      verifier_image:
+        required: false
+        description: "Lightweight image used by verify-attestations to extract oui-check, oras, and bundled allowed_signers without pulling the full Go image"
+        type: string
+        default: "ghcr.io/stand-sure-org/oui-checks-generic-lite:latest"
       attestation_store:
         required: false
         description: "OCI attestation store URI"
@@ -41,7 +46,7 @@ on:
         default: "oci://ghcr.io/stand-sure-org/oui-check-attestations"
       allowed_signers_path:
         required: false
-        description: "Path in caller repo to allowed_signers file"
+        description: "Path in caller repo to allowed_signers file (optional; falls back to /etc/oui-check/allowed_signers bundled in verifier_image)"
         type: string
         default: ""
     secrets:
@@ -49,7 +54,8 @@ on:
         description: "GitHub token for API access"
         required: false
 
-# No top-level permissions override so caller permissions (e.g. packages: read) are preserved.
+# No top-level permissions override so caller permissions (contents: read, and
+# packages: read when use_container_checks is true) are preserved.
 
 concurrency:
   group: merge-checks-go-${{ github.ref }}
@@ -100,26 +106,38 @@ jobs:
         shell: bash
         env:
           CHECK_IMAGE: ${{ inputs.check_image }}
+          VERIFIER_IMAGE: ${{ inputs.verifier_image }}
           ATTEST_STORE: ${{ inputs.attestation_store }}
           ALLOWED_SIGNERS_PATH: ${{ inputs.allowed_signers_path }}
           SUBDIR: ${{ inputs.working_directory }}
           REF_TYPE: ${{ github.ref_type }}
         run: |
           set -euo pipefail
-          docker pull "$CHECK_IMAGE"
-          IMG_DIGEST=$(docker image inspect --format '{{if .RepoDigests}}{{index .RepoDigests 0}}{{else}}{{.Id}}{{end}}' "$CHECK_IMAGE" | sed 's/.*@//')
-          echo "image_digest=${IMG_DIGEST}" >> "$GITHUB_OUTPUT"
-
-          CID=$(docker create "$CHECK_IMAGE")
+          # Pull only the lightweight verifier image (~50MB compressed) so cache
+          # hits never download the full Go toolchain image.
+          docker pull --quiet "$VERIFIER_IMAGE"
+          CID=$(docker create "$VERIFIER_IMAGE")
           docker cp "${CID}:/usr/local/bin/oui-check" /tmp/oui-check
           docker cp "${CID}:/usr/local/bin/oras" /tmp/oras
-          docker rm "$CID"
+          docker cp "${CID}:/etc/oui-check/allowed_signers" /tmp/default_allowed_signers 2>/dev/null || true
+          docker rm "$CID" >/dev/null
           chmod +x /tmp/oui-check /tmp/oras
           export PATH="/tmp:${PATH}"
 
+          # Resolve CHECK_IMAGE digest remotely via oras without pulling the image.
+          if [[ "$CHECK_IMAGE" == *@sha256:* ]]; then
+            IMG_DIGEST="sha256:${CHECK_IMAGE##*@sha256:}"
+          else
+            IMG_DIGEST=$(/tmp/oras resolve "$CHECK_IMAGE")
+          fi
+          echo "image_digest=${IMG_DIGEST}" >> "$GITHUB_OUTPUT"
+
           SIGNERS="$ALLOWED_SIGNERS_PATH"
           if [[ -z "$SIGNERS" || ! -f "$SIGNERS" ]]; then
-            echo "No allowed_signers file found; skipping cache lookup."
+            SIGNERS="/tmp/default_allowed_signers"
+          fi
+          if [[ ! -f "$SIGNERS" ]] || ! grep -qEv '^\s*(#|$)' "$SIGNERS"; then
+            echo "No active entries in allowed_signers; skipping cache lookup."
             for key in gitleaks go_test go_lint govulncheck; do
               echo "cached_${key}=false" >> "$GITHUB_OUTPUT"
             done
@@ -143,6 +161,8 @@ jobs:
             fi
           done
 
+  # Intentionally excluded from verify-attestations short-circuiting:
+  # Semgrep SAST always runs directly in CI so rule updates are applied on every PR.
   sast:
     needs: [detect]
     if: needs.detect.outputs.docs_only != 'true'
@@ -187,6 +207,14 @@ jobs:
         working-directory: ${{ inputs.working_directory }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Login to GHCR
+        if: ${{ inputs.use_container_checks }}
+        uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.githubToken || secrets.GITHUB_TOKEN }}
 
       - name: Run containerized go-test
         if: ${{ inputs.use_container_checks }}
@@ -240,13 +268,35 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
+      - name: Login to GHCR
+        if: ${{ inputs.use_container_checks }}
+        uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.githubToken || secrets.GITHUB_TOKEN }}
+
+      - name: Run containerized go-lint
+        if: ${{ inputs.use_container_checks }}
+        env:
+          CHECK_IMAGE: ${{ inputs.check_image }}
+          SUBDIR: ${{ inputs.working_directory }}
+        run: |
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:ro" \
+            -w "${GITHUB_WORKSPACE}" \
+            "$CHECK_IMAGE" \
+            exec go-lint --workdir "${GITHUB_WORKSPACE}" --subdir "$SUBDIR"
+
       - name: Set up Go
+        if: ${{ !inputs.use_container_checks }}
         uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
         with:
           go-version: ${{ inputs.go_version }}
           cache-dependency-path: ${{ inputs.working_directory }}/go.sum
 
       - name: Run golangci-lint
+        if: ${{ !inputs.use_container_checks }}
         uses: golangci/golangci-lint-action@1e7e51e771db61008b38414a730f564565cf7c20 # v9.2.0
         with:
           version: ${{ inputs.golangci_lint_version }}
@@ -262,6 +312,14 @@ jobs:
         working-directory: ${{ inputs.working_directory }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Login to GHCR
+        if: ${{ inputs.use_container_checks }}
+        uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.githubToken || secrets.GITHUB_TOKEN }}
 
       - name: Run containerized govulncheck
         if: ${{ inputs.use_container_checks }}

@@ -26,11 +26,13 @@ FROM ghcr.io/oras-project/oras:v1.2.3 AS oras-bin
 
 # Lightweight target: gitleaks + shellcheck + oui-check + oras + openssh-client
 FROM alpine:3.21 AS lite
-RUN apk add --no-cache git openssh-client bash ca-certificates
+RUN apk add --no-cache git openssh-client bash ca-certificates \
+    && mkdir -p /etc/oui-check
 COPY --from=oui-builder /out/oui-check /usr/local/bin/oui-check
 COPY --from=gitleaks-bin /usr/bin/gitleaks /usr/local/bin/gitleaks
 COPY --from=shellcheck-bin /bin/shellcheck /usr/local/bin/shellcheck
 COPY --from=oras-bin /bin/oras /usr/local/bin/oras
+COPY allowed_signers /etc/oui-check/allowed_signers
 LABEL org.opencontainers.image.source="https://github.com/stand-sure-org/Oui-DELIVER"
 LABEL org.opencontainers.image.description="Oui-DELIVER containerized merge checks (lite: gitleaks, shellcheck, attestations)"
 ENTRYPOINT ["oui-check"]
@@ -39,11 +41,20 @@ CMD ["help"]
 # Full generic target: layers oui-check, gitleaks, shellcheck, oras onto semgrep
 FROM semgrep/semgrep:1.102.0 AS generic
 USER root
-RUN apk add --no-cache git openssh-client bash ca-certificates || true
+RUN set -eu; \
+    if command -v apk >/dev/null 2>&1; then \
+      apk add --no-cache git openssh-client bash ca-certificates; \
+    elif command -v apt-get >/dev/null 2>&1; then \
+      apt-get update && apt-get install -y --no-install-recommends git openssh-client bash ca-certificates && rm -rf /var/lib/apt/lists/*; \
+    else \
+      echo "Unsupported package manager in semgrep base image" >&2; exit 1; \
+    fi; \
+    mkdir -p /etc/oui-check
 COPY --from=oui-builder /out/oui-check /usr/local/bin/oui-check
 COPY --from=gitleaks-bin /usr/bin/gitleaks /usr/local/bin/gitleaks
 COPY --from=shellcheck-bin /bin/shellcheck /usr/local/bin/shellcheck
 COPY --from=oras-bin /bin/oras /usr/local/bin/oras
+COPY allowed_signers /etc/oui-check/allowed_signers
 LABEL org.opencontainers.image.source="https://github.com/stand-sure-org/Oui-DELIVER"
 LABEL org.opencontainers.image.description="Oui-DELIVER containerized merge checks (generic: semgrep, gitleaks, shellcheck)"
 ENTRYPOINT ["oui-check"]

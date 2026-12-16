@@ -72,8 +72,6 @@ jobs:
             dockerfile: checks/images/python-uv/Dockerfile
             target: ""
             platforms: linux/amd64,linux/arm64
-    outputs:
-      generic_lite_digest: ${{ steps.summary.outputs.generic_lite_digest }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
