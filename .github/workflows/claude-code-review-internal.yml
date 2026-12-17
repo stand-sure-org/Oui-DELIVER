@@ -20,6 +20,7 @@ jobs:
     uses: stand-sure-org/Oui-DELIVER/.github/workflows/claude-code-review.yml@main
     with:
       allow_approve: true
+      use_wif: true
       additional_context: |
         This repo contains reusable GitHub Actions workflows for the Innago org.
         Focus on:
@@ -27,5 +28,3 @@ jobs:
         - Security of secret handling (no credentials in workflow files)
         - Reusable workflow contract stability (breaking changes to inputs/secrets affect all consumers)
         - Skill/prompt quality for Claude Code Action integrations
-    secrets:
-      anthropicKey: ${{ secrets.ANTHROPIC_API_KEY }}
