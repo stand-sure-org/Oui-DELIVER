@@ -131,6 +131,16 @@ Please address the following items:
 
 Use `gh issue comment` or `gh pr comment` to post your response.
 
+Pass the body on stdin with a quoted heredoc, so the shell leaves it alone:
+
+```bash
+gh pr comment 123 --body-file - <<'COMMENT_BODY'
+Your Markdown here, with `code` written normally.
+COMMENT_BODY
+```
+
+Don't put a backslash before backticks, `$` or quotes. It would show up in the comment and break the formatting.
+
 ## Severity Emoji Guide
 
 Use these consistently in the "Prompt for AI Agents" section:
