@@ -82,6 +82,8 @@ Requirements, all enforced by the federation rule or by GitHub:
 
 Fork PRs get no OIDC token from GitHub, so their review is skipped with a warning. This path runs a newer `claude-code-action` than the API key path, which stays on v1.0.77.
 
+The model differs too: this path pins `claude-sonnet-5-5`, while the API key path uses the v1.0.77 default.
+
 If authentication fails, the reason is in the Claude Console under Workload identity → Authentication history.
 
 ## How It Works
