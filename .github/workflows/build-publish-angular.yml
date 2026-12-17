@@ -114,7 +114,7 @@ jobs:
           node-version: "${{ inputs.node_version }}"
       - name: Authenticate to GitHub Packages
         run: |
-          echo "@innago-property-management:registry=https://npm.pkg.github.com/" >> ~/.npmrc
+          echo "@stand-sure-org:registry=https://npm.pkg.github.com/" >> ~/.npmrc
           echo "//npm.pkg.github.com/:_authToken=${{ secrets.npm_token }}" >> ~/.npmrc
 
       - name: Clean & Install Dependencies

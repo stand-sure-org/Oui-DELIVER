@@ -12,5 +12,5 @@ runs:
         NPM_TOKEN: ${{ inputs.npm_token }}
       run: |
         echo "//npm.pkg.github.com/:_authToken=${NPM_TOKEN}" >> ~/.npmrc
-        echo "@innago-property-management:registry=https://npm.pkg.github.com" >> ~/.npmrc
+        echo "@stand-sure-org:registry=https://npm.pkg.github.com" >> ~/.npmrc
       shell: bash
