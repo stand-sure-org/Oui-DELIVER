@@ -232,7 +232,7 @@ Customize Claude's behavior with additional context:
 
 ```yaml
 jobs:
-  claude-mention-response:
+  claude:
     uses: stand-sure-org/Oui-DELIVER/.github/workflows/claude-code-mention.yml@main
     with:
       additional_context: |
@@ -245,28 +245,26 @@ jobs:
 
 #### Filter by User or Label
 
-Only respond to certain users or labeled issues:
+Add a job `if:` to the Quick Start caller, and keep its `permissions` block. To respond only on labeled issues, or only to certain users:
 
 ```yaml
 jobs:
-  claude-mention-response:
+  claude:
     # Only respond on issues labeled "help-wanted"
     if: |
       contains(github.event.comment.body, '@claude') &&
       contains(github.event.issue.labels.*.name, 'help-wanted')
     uses: stand-sure-org/Oui-DELIVER/.github/workflows/claude-code-mention.yml@main
-    # ... rest of config
 ```
 
 ```yaml
 jobs:
-  claude-mention-response:
+  claude:
     # Only respond to team members
     if: |
       contains(github.event.comment.body, '@claude') &&
       (github.event.sender.login == 'alice' || github.event.sender.login == 'bob')
     uses: stand-sure-org/Oui-DELIVER/.github/workflows/claude-code-mention.yml@main
-    # ... rest of config
 ```
 
 ## Severity Indicators
