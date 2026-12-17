@@ -51,11 +51,11 @@ on:
         description: "Github token"
         required: true
       cosignKey:
-        description: "Cosign key"
-        required: true
+        description: "Cosign key. Required only when imageName is set; nothing else is signed."
+        required: false
       cosignPassword:
-        description: "Cosign password"
-        required: true
+        description: "Cosign password. Required only when imageName is set."
+        required: false
       npm_token:
         description: "Token for private GitHub Packages npm deps (@stand-sure-org, @innago-property-management); pass secrets.CLASSIC_PACKAGE_PULL. Exposed as NODE_AUTH_TOKEN to npm ci and to the Docker build as BuildKit secret id NODE_AUTH_TOKEN. Falls back to GITHUB_TOKEN when omitted."
         required: false
@@ -101,6 +101,18 @@ jobs:
     needs: [version, detect]
     timeout-minutes: 30
     steps:
+      # The cosign secrets are optional for callers that build no image. Callers that
+      # do must not get as far as pushing an image that cannot then be signed.
+      - name: Check signing secrets
+        if: inputs.imageName != ''
+        env:
+          COSIGN_KEY: ${{ secrets.cosignKey }}
+          COSIGN_PASSWORD: ${{ secrets.cosignPassword }}
+        run: |
+          if [ -z "$COSIGN_KEY" ] || [ -z "$COSIGN_PASSWORD" ]; then
+            echo "::error::imageName is set, so cosignKey and cosignPassword are required to sign the image."
+            exit 1
+          fi
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - name: Authenticate to GitHub Packages
         env:

@@ -94,6 +94,8 @@ runs:
         context: .
         file: ${{ inputs.dockerfilePath }}
         platforms: ${{ inputs.platforms }}
+        # Attached to the pushed index, so the cosign signature on its digest covers it.
+        sbom: true
         tags: |
           ${{ inputs.registry }}/${{ inputs.organizationName }}/${{ inputs.imageName }}:${{ inputs.version }}
         labels: |
@@ -125,6 +127,8 @@ runs:
         context: ${{ inputs.migrationsDockerfileContext }}
         file: ${{ inputs.migrationsDockerfilePath }}
         platforms: ${{ inputs.platforms }}
+        # Attached to the pushed index, so the cosign signature on its digest covers it.
+        sbom: true
         tags: |
           ${{ inputs.registry }}/${{ inputs.organizationName }}/${{ inputs.imageName }}-migrations:${{ inputs.version }}
         labels: |
