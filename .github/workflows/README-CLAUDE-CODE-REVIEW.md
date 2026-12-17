@@ -83,6 +83,8 @@ Requirements, all enforced by the federation rule or by GitHub:
 
 Fork PRs get no OIDC token from GitHub, so their review is skipped with a warning. This path runs a newer `claude-code-action` than the API key path, which stays on v1.0.77.
 
+This path posts no progress comment. Progress tracking makes the action tell Claude that it cannot submit formal reviews, which contradicts this workflow and sometimes left a PR with no verdict.
+
 The model differs too: this path pins `claude-sonnet-5-5`, while the API key path uses the v1.0.77 default.
 
 If authentication fails, the reason is in the Claude Console under Workload identity → Authentication history.
@@ -103,6 +105,8 @@ These PRs fail the check and need a human with bypass rights:
 
 - PRs that edit the calling review workflow.
 - Fork and Dependabot PRs when the run has no credentials. Dependabot runs cannot read Actions secrets.
+
+Use `use_wif: true` with the gate. The API key path still tracks progress, so Claude may post its verdict as a comment and fail the check; rerunning the job usually helps.
 
 Keep "require conversation resolution" on, so that an unresolved human comment still blocks the merge. Claude puts the nits of an approving review in the review body, so they open no threads.
 
