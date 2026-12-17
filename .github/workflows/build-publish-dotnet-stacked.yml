@@ -8,7 +8,7 @@ on:
         type: string
       argoCdRepoName:
         required: false
-        description: "ArgoCD repo name (e.g., 'innago-property-management/argocd-shared'). Omit to skip CD."
+        description: "ArgoCD repo name (e.g., 'stand-sure-org/argocd-shared'). Omit to skip CD."
         type: string
         default: ''
       minimumCoverage:
@@ -40,7 +40,7 @@ on:
         type: string
       argoCdRepoName:
         required: false
-        description: "ArgoCD repo name (e.g., 'innago-property-management/argocd-shared'). Omit to skip CD."
+        description: "ArgoCD repo name (e.g., 'stand-sure-org/argocd-shared'). Omit to skip CD."
         type: string
         default: ''
       minimumCoverage:
@@ -243,7 +243,7 @@ jobs:
           echo "::notice::Skipping tests (Docker-only on release, tests passed in PR)"
           dotnet nuget add source \
             --name "github" \
-            "https://nuget.pkg.github.com/innago-property-management/index.json" || true
+            "https://nuget.pkg.github.com/${GITHUB_REPOSITORY_OWNER}/index.json" || true
           dotnet restore
           dotnet build --configuration Release --no-restore
 
@@ -299,7 +299,7 @@ jobs:
           cosignPassword: ${{ secrets.cosignPassword }}
           buildArgs: |
             NUGET_SOURCE_NAME=github
-            NUGET_SOURCE_URL=https://nuget.pkg.github.com/innago-property-management/index.json
+            NUGET_SOURCE_URL=https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
             NUGET_USERNAME=${{ github.actor }}
           secrets: |
             nuget_password=${{ secrets.githubToken }}

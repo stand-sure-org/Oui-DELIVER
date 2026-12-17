@@ -152,7 +152,7 @@ jobs:
           GH_TOKEN: ${{ secrets.ORG_NUGET_PUSH || secrets.GITHUB_TOKEN }}
           REPO_NAME: ${{ matrix.repo }}
         run: |
-          TARGET_REPO="innago-property-management/${REPO_NAME}"
+          TARGET_REPO="${GITHUB_REPOSITORY_OWNER}/${REPO_NAME}"
           REQUIRED_TOPIC="kaizen-enabled"
 
           echo "Checking if $TARGET_REPO has topic: $REQUIRED_TOPIC"
@@ -177,7 +177,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run || 'false' }}
         run: |
           echo "Dispatching Kaizen Sweep for: ${REPO_NAME}"
-          TARGET_REPO="innago-property-management/${REPO_NAME}"
+          TARGET_REPO="${GITHUB_REPOSITORY_OWNER}/${REPO_NAME}"
 
           # Dispatch the kaizen-sweep workflow IN THE TARGET REPO
           # The target repo must have kaizen-sweep.yml (copy from kaizen-sweep-caller.yml)
@@ -199,12 +199,12 @@ jobs:
         run: |
           if [ "${HAS_TOPIC}" = "true" ]; then
             echo "## Dispatched: ${REPO_NAME}" >> $GITHUB_STEP_SUMMARY
-            echo "- Repository: innago-property-management/${REPO_NAME}" >> $GITHUB_STEP_SUMMARY
+            echo "- Repository: ${GITHUB_REPOSITORY_OWNER}/${REPO_NAME}" >> $GITHUB_STEP_SUMMARY
             echo "- Dry Run: ${DRY_RUN}" >> $GITHUB_STEP_SUMMARY
             echo "- Time: $(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> $GITHUB_STEP_SUMMARY
           else
             echo "## Skipped: ${REPO_NAME}" >> $GITHUB_STEP_SUMMARY
-            echo "- Repository: innago-property-management/${REPO_NAME}" >> $GITHUB_STEP_SUMMARY
+            echo "- Repository: ${GITHUB_REPOSITORY_OWNER}/${REPO_NAME}" >> $GITHUB_STEP_SUMMARY
             echo "- Reason: Missing required topic 'kaizen-enabled'" >> $GITHUB_STEP_SUMMARY
             echo "- Time: $(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> $GITHUB_STEP_SUMMARY
           fi
