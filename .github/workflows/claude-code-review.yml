@@ -19,6 +19,11 @@ on:
         description: "Authenticate with Anthropic Workload Identity Federation instead of anthropicKey. stand-sure-org repos only, and the caller must reference this workflow @main and grant id-token: write."
         type: boolean
         default: false
+      require_approval:
+        required: false
+        description: "Fail the job unless Claude's latest verdict on the PR's head commit is APPROVED, so the check can be required in a ruleset. A skipped review also fails. Needs allow_approve."
+        type: boolean
+        default: false
     secrets:
       anthropicKey:
         description: "Anthropic API key. Not used when use_wif is true."
@@ -108,6 +113,7 @@ jobs:
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
             ALLOW_APPROVE: ${{ inputs.allow_approve }}
+            REQUIRE_APPROVAL: ${{ inputs.require_approval }}
 
             Perform a comprehensive code review. Follow these steps in order:
 
@@ -154,6 +160,8 @@ jobs:
                  IMPORTANT: If ALLOW_APPROVE above is "false", downgrade APPROVE to COMMENT
                  and note "Recommendation: approve" in the body instead.
                - Use COMMENT for purely advisory observations with no blocking issues.
+                 If REQUIRE_APPROVAL above is "true", COMMENT blocks the merge, so use
+                 APPROVE for these instead.
 
             6. Submit ONE batched review using the GitHub API. Do NOT post individual
                gh pr comment calls for review feedback — all review feedback must go
@@ -170,6 +178,9 @@ jobs:
                Note: position is the line number within the unified diff output (counting from
                the first @@ hunk header of each file), not the source file line number.
                Omit the comments[] fields entirely if there are no inline issues.
+               Also omit them when the verdict is APPROVE: each inline comment opens a
+               thread that can block the merge until resolved. List the nits in the
+               body instead, each with its file path and line.
 
             7. If and only if the verdict is REQUEST_CHANGES, post a SEPARATE comment
                (not part of the review) with machine-readable fix instructions for an
@@ -228,3 +239,35 @@ jobs:
           claude_args: |
             --model claude-sonnet-5-5
             --allowedTools "Bash(gh:*)"
+
+      # Runs after the review step, whose reviews are posted before it exits. A
+      # green job alone does not mean reviewed: the review is skipped without
+      # credentials, and the action passes without reviewing when a PR edits the
+      # workflow that calls it. Like GitHub's own approval count, COMMENTED
+      # reviews neither give nor withdraw an approval.
+      - name: Require Claude's approval
+        if: inputs.require_approval && github.event.pull_request.number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ALLOW_APPROVE: ${{ inputs.allow_approve }}
+        run: |
+          set -euo pipefail
+          if [ "$ALLOW_APPROVE" != "true" ]; then
+            echo "::error::require_approval needs allow_approve: true, otherwise Claude can never approve."
+            exit 1
+          fi
+          # The API lists reviews oldest first.
+          verdicts=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" --jq '
+            .[]
+            | select(.user.login == "claude[bot]" and .commit_id == env.HEAD_SHA)
+            | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")
+            | .state')
+          verdict=$(tail -n 1 <<< "$verdicts")
+          if [ "$verdict" != "APPROVED" ]; then
+            echo "::error::Claude has not approved $HEAD_SHA (latest verdict: ${verdict:-none})."
+            exit 1
+          fi
+          echo "Claude approved $HEAD_SHA."

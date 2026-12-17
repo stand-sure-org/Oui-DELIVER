@@ -52,9 +52,10 @@ In your repo: **Settings > Actions > General > Workflow permissions**:
 
 | Input | Type | Default | Description |
 |-------|------|---------|-------------|
-| `allow_approve` | boolean | `false` | Allow APPROVE verdicts. When false, APPROVE downgrades to COMMENT with "Recommendation: approve" |
+| `allow_approve` | boolean | `true` | Allow APPROVE verdicts. When false, APPROVE downgrades to COMMENT with "Recommendation: approve" |
 | `additional_context` | string | `""` | Repo-specific review guidance appended to the prompt |
 | `use_wif` | boolean | `false` | Authenticate with Workload Identity Federation instead of `anthropicKey`. See [Keyless Authentication](#keyless-authentication-wif) |
+| `require_approval` | boolean | `false` | Fail the job unless Claude approved the PR's head commit. See [Requiring Claude's Approval](#requiring-claudes-approval) |
 
 ## Secrets
 
@@ -85,6 +86,25 @@ Fork PRs get no OIDC token from GitHub, so their review is skipped with a warnin
 The model differs too: this path pins `claude-sonnet-5-5`, while the API key path uses the v1.0.77 default.
 
 If authentication fails, the reason is in the Claude Console under Workload identity → Authentication history.
+
+## Requiring Claude's Approval
+
+A green review check does not prove a review happened: the review is skipped when there are no credentials, and the action passes without reviewing when the PR edits the workflow that calls it. With `require_approval: true` the job fails unless Claude's latest verdict on the PR's head commit is APPROVED:
+
+```yaml
+    with:
+      allow_approve: true
+      require_approval: true
+```
+
+To enforce it, make the review check required in the repo's ruleset. Set required approvals to 1 as well: the check runs the workflow as the PR has it, so a PR could remove `require_approval` and turn it green, but it would still be missing an approval.
+
+These PRs fail the check and need a human with bypass rights:
+
+- PRs that edit the calling review workflow.
+- Fork and Dependabot PRs when the run has no credentials. Dependabot runs cannot read Actions secrets.
+
+Keep "require conversation resolution" on, so that an unresolved human comment still blocks the merge. Claude puts the nits of an approving review in the review body, so they open no threads.
 
 ## How It Works
 
@@ -183,7 +203,7 @@ For breaking changes to the reusable workflow, coordinate updates:
 |-----------|---------|
 | Security vulnerabilities, broken logic, missing error handling, absent tests, deprecated APIs | REQUEST_CHANGES |
 | Code is correct, only minor style nits | APPROVE (or COMMENT if `allow_approve: false`) |
-| Advisory observations, no blocking issues | COMMENT |
+| Advisory observations, no blocking issues | COMMENT (APPROVE if `require_approval: true`) |
 
 ## Customization Examples
 
