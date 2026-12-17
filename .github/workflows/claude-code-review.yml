@@ -232,8 +232,9 @@ jobs:
           anthropic_organization_id: 606415c6-faec-44f0-9ec1-6d3ea24c7dd1
           anthropic_service_account_id: svac_01FUXHGrjRHgXGqETCqvRytn
           anthropic_workspace_id: wrkspc_01Rohu7wDjevqnG6gBSSA6YY
-          track_progress: true
-          use_sticky_comment: true
+          # No track_progress: it makes the action add its own instructions, which
+          # say Claude cannot submit formal reviews. Claude then sometimes posts its
+          # verdict as a comment, and no review reaches the approval gate below.
           allowed_bots: '*'
           prompt: *review-prompt
           claude_args: |
