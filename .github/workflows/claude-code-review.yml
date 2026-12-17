@@ -14,9 +14,14 @@ on:
         description: "Repo-specific review guidance appended to the prompt (e.g. conventions, focus areas)"
         type: string
         default: ""
+      use_wif:
+        required: false
+        description: "Authenticate with Anthropic Workload Identity Federation instead of anthropicKey. stand-sure-org repos only, and the caller must reference this workflow @main and grant id-token: write."
+        type: boolean
+        default: false
     secrets:
       anthropicKey:
-        description: "Anthropic API key"
+        description: "Anthropic API key. Not used when use_wif is true."
         required: false
 
 permissions:
@@ -42,10 +47,18 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Check Anthropic API key
+      - name: Check Anthropic credentials
         id: check-key
         run: |
-          if [ -z "$ANTHROPIC_KEY" ]; then
+          if [ "$USE_WIF" = "true" ]; then
+            # GitHub withholds OIDC from fork PRs and from jobs without id-token: write.
+            if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+              echo "::warning::use_wif is set but no GitHub OIDC token is available (fork PR, or the caller lacks id-token: write) — skipping Claude code review."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "skip=false" >> "$GITHUB_OUTPUT"
+            fi
+          elif [ -z "$ANTHROPIC_KEY" ]; then
             echo "::warning::anthropicKey secret is not configured — skipping Claude code review."
             echo "skip=true" >> $GITHUB_OUTPUT
           else
@@ -53,6 +66,7 @@ jobs:
           fi
         env:
           ANTHROPIC_KEY: ${{ secrets.anthropicKey }}
+          USE_WIF: ${{ inputs.use_wif }}
 
       # A fix prompt belongs to the review that wrote it. Retire earlier ones
       # (rename the marker, note it, collapse as outdated) so agents never act on
@@ -81,7 +95,7 @@ jobs:
           done
 
       - name: PR Review
-        if: steps.check-key.outputs.skip != 'true'
+        if: steps.check-key.outputs.skip != 'true' && !inputs.use_wif
         uses: anthropics/claude-code-action@02438e66d09982e371c6559d3a2ccdff9032f203 # v1.0.77
         with:
           anthropic_api_key: ${{ secrets.anthropicKey }}
@@ -90,7 +104,7 @@ jobs:
           # "Changes Requested" summary is not left above a newer approval.
           use_sticky_comment: true
           allowed_bots: '*'
-          prompt: |
+          prompt: &review-prompt |
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
             ALLOW_APPROVE: ${{ inputs.allow_approve }}
@@ -193,4 +207,24 @@ jobs:
 
             ${{ inputs.additional_context }}
           claude_args: |
+            --allowedTools "Bash(gh:*)"
+
+      # Same review, authenticated by exchanging the GitHub OIDC token. Needs a
+      # newer action than the v1.0.77 pin above, which has no WIF inputs. The IDs
+      # are identifiers, not credentials. Do not pass anthropic_api_key here: a
+      # static key takes precedence and federation would silently go unused.
+      - name: PR Review (WIF)
+        if: steps.check-key.outputs.skip != 'true' && inputs.use_wif
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          anthropic_federation_rule_id: fdrl_01Ci6QRtca3noucvb3AzXd2u
+          anthropic_organization_id: 606415c6-faec-44f0-9ec1-6d3ea24c7dd1
+          anthropic_service_account_id: svac_01FUXHGrjRHgXGqETCqvRytn
+          anthropic_workspace_id: wrkspc_01Rohu7wDjevqnG6gBSSA6YY
+          track_progress: true
+          use_sticky_comment: true
+          allowed_bots: '*'
+          prompt: *review-prompt
+          claude_args: |
+            --model claude-sonnet-5-5
             --allowedTools "Bash(gh:*)"

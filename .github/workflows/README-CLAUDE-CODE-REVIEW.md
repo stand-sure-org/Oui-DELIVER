@@ -54,12 +54,35 @@ In your repo: **Settings > Actions > General > Workflow permissions**:
 |-------|------|---------|-------------|
 | `allow_approve` | boolean | `false` | Allow APPROVE verdicts. When false, APPROVE downgrades to COMMENT with "Recommendation: approve" |
 | `additional_context` | string | `""` | Repo-specific review guidance appended to the prompt |
+| `use_wif` | boolean | `false` | Authenticate with Workload Identity Federation instead of `anthropicKey`. See [Keyless Authentication](#keyless-authentication-wif) |
 
 ## Secrets
 
 | Secret | Required | Description |
 |--------|----------|-------------|
-| `anthropicKey` | Yes | Anthropic API key |
+| `anthropicKey` | Unless `use_wif` is true | Anthropic API key |
+
+## Keyless Authentication (WIF)
+
+With `use_wif: true` the review exchanges the run's GitHub OIDC token for a short-lived Anthropic token, so no API key is stored or passed:
+
+```yaml
+jobs:
+  review:
+    uses: stand-sure-org/Oui-DELIVER/.github/workflows/claude-code-review.yml@main
+    with:
+      use_wif: true
+```
+
+Requirements, all enforced by the federation rule or by GitHub:
+
+- The calling repo belongs to `stand-sure-org`.
+- The caller references this workflow at `@main`. A SHA or tag is refused.
+- The caller grants `id-token: write` (see [Caller Permissions](#important-caller-permissions)).
+
+Fork PRs get no OIDC token from GitHub, so their review is skipped with a warning. This path runs a newer `claude-code-action` than the API key path, which stays on v1.0.77.
+
+If authentication fails, the reason is in the Claude Console under Workload identity → Authentication history.
 
 ## How It Works
 
