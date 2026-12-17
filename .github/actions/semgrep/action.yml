@@ -41,6 +41,9 @@ runs:
         SEMGREP_CONFIG: ${{ inputs.config }}
       run: |
         report="$RUNNER_TEMP/semgrep.json"
+        # No `|| true` here: without --error, `semgrep scan` exits 0 even when it
+        # has findings, so gate.sh always runs. Non-zero means the scan itself
+        # broke (bad config, unknown ruleset) and must fail the job.
         pipx run --spec "semgrep==${SEMGREP_VERSION}" semgrep scan \
-          --config "$SEMGREP_CONFIG" --metrics=off --json-output="$report"  || true
+          --config "$SEMGREP_CONFIG" --metrics=off --json-output="$report"
         "$GITHUB_ACTION_PATH/gate.sh" "$report"
