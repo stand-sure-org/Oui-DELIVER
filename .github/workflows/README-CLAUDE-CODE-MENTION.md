@@ -29,22 +29,19 @@ Local Claude: [Implements the logging changes]
 
 ## Quick Start
 
-### 1. Set Up Required Secrets
+### 1. Check the Requirements
 
-Add these secrets to your repository (Settings → Secrets and variables → Actions):
+No secrets are needed. The workflow signs in to Anthropic with the run's GitHub OIDC token (see [Keyless Authentication](./README-CLAUDE-CODE-REVIEW.md#keyless-authentication-wif)), so:
 
-| Secret Name | Description | Where to Get It |
-|------------|-------------|-----------------|
-| `CLAUDE_CODE_OAUTH_TOKEN` | OAuth token for Claude Code | [Setup Guide](https://docs.anthropic.com/claude/docs/claude-code-oauth) |
-
-> **Note**: `GITHUB_TOKEN` is automatically provided by GitHub Actions
+- The calling repo must belong to `stand-sure-org`.
+- The caller must reference this workflow at `@main`. A SHA or tag is refused.
 
 ### 2. Create Workflow File
 
-Create `.github/workflows/claude-code-mention.yml` in your repository:
+Create `.github/workflows/claude.yml` in your repository. The permissions are required: a called workflow cannot grant itself more than its caller has.
 
 ```yaml
-name: Claude Code Mention Handler
+name: Claude Code
 
 on:
   issue_comment:
@@ -54,36 +51,24 @@ on:
   pull_request_review:
     types: [submitted]
   issues:
-    types: [opened, assigned]
+    types: [opened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  id-token: write
 
 jobs:
-  claude-mention-response:
-    # Only run if @claude is mentioned
-    if: |
-      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
-      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
-      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude')) ||
-      (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
-    name: Respond to @claude Mention
+  claude:
     uses: stand-sure-org/Oui-DELIVER/.github/workflows/claude-code-mention.yml@main
-    with:
-      repository: ${{ github.repository }}
-      event_type: ${{ github.event_name }}
-      comment_body: ${{ github.event.comment.body || github.event.review.body || github.event.issue.body }}
-      pr_number: ${{ github.event.pull_request.number || github.event.issue.pull_request.number }}
-      issue_number: ${{ github.event.issue.number }}
-    secrets:
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-### 3. Grant Workflow Permissions
+The called workflow reads the event itself and skips anything that does not mention @claude.
 
-Ensure your workflow has the necessary permissions:
+### 3. Know Who Can Use It
 
-1. Go to **Settings → Actions → General → Workflow permissions**
-2. Select **"Read and write permissions"**
-3. Check **"Allow GitHub Actions to create and approve pull requests"**
+Only people with write access to the repository get an answer. Mentions from bots are ignored. Claude can read the repo, pull requests and issues, and post comments; it cannot push, merge or edit.
 
 ### 4. Try It Out
 
@@ -248,22 +233,14 @@ Customize Claude's behavior with additional context:
 ```yaml
 jobs:
   claude-mention-response:
-    if: contains(github.event.comment.body, '@claude')
     uses: stand-sure-org/Oui-DELIVER/.github/workflows/claude-code-mention.yml@main
     with:
-      repository: ${{ github.repository }}
-      event_type: ${{ github.event_name }}
-      comment_body: ${{ github.event.comment.body }}
-      pr_number: ${{ github.event.pull_request.number }}
-      issue_number: ${{ github.event.issue.number }}
       additional_context: |
         ## Repository-Specific Guidelines
         - This is a financial application - prioritize security
         - All database changes require migration scripts
         - Payment-related code requires security team review
         - Use fnox for secret management (never hardcode)
-    secrets:
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
 
 #### Filter by User or Label
@@ -393,9 +370,9 @@ security with longer sessions.
 
 **Check that:**
 1. The workflow file is present in `.github/workflows/`
-2. The `if` condition properly detects @claude mentions
-3. `CLAUDE_CODE_OAUTH_TOKEN` secret is set correctly
-4. Workflow permissions allow commenting
+2. The caller grants all four permissions shown in the Quick Start, including `id-token: write`
+3. The person who wrote the mention has write access to the repository
+4. Sign-in worked: the reason for a failure is in the Claude Console under Workload identity → Authentication history
 
 **View logs:**
 - Go to Actions tab → Select the workflow run → View logs
