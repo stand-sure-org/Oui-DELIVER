@@ -5,7 +5,7 @@
 #   ./scripts/deploy-kaizen-sweep.sh <repo-name> [--pr]
 #
 # Arguments:
-#   repo-name   Name of repo in innago-property-management org (e.g., "cygnus")
+#   repo-name   Name of repo in stand-sure-org, or in $KAIZEN_ORG if set (e.g., "cygnus")
 #   --pr        Create a PR instead of direct push (for repos with branch protection)
 #
 # Examples:
@@ -16,7 +16,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(dirname "$SCRIPT_DIR")"
-ORG="innago-property-management"
+ORG="${KAIZEN_ORG:-stand-sure-org}"
 WORKFLOW_TEMPLATE="$REPO_ROOT/.github/workflows/kaizen-sweep-caller.yml"
 
 usage() {

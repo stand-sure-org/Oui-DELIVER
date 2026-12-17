@@ -18,7 +18,7 @@
 
 set -euo pipefail
 
-ORG="innago-property-management"
+ORG="${KAIZEN_ORG:-stand-sure-org}"
 
 # Parse arguments
 DAYS=30

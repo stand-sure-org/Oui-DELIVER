@@ -17,7 +17,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(dirname "$SCRIPT_DIR")"
-ORG="innago-property-management"
+ORG="${KAIZEN_ORG:-stand-sure-org}"
 WORKFLOW_TEMPLATE="$REPO_ROOT/.github/workflows/kaizen-sweep-caller.yml"
 WORKFLOW_PATH=".github/workflows/kaizen-sweep.yml"
 
