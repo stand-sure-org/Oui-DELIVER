@@ -106,7 +106,7 @@ These PRs fail the check and need a human with bypass rights:
 - PRs that edit the calling review workflow.
 - Fork and Dependabot PRs when the run has no credentials. Dependabot runs cannot read Actions secrets.
 
-Use `use_wif: true` with the gate. The API key path still tracks progress, so Claude may post its verdict as a comment and fail the check; rerunning the job usually helps.
+Use `use_wif: true` with the gate. The API key path still tracks progress, so Claude may post its verdict as a comment and fail the check.
 
 Keep "require conversation resolution" on, so that an unresolved human comment still blocks the merge. Claude puts the nits of an approving review in the review body, so they open no threads.
 
