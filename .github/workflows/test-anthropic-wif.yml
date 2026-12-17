@@ -1,0 +1,88 @@
+name: Test Anthropic WIF
+
+# Manual smoke test for Anthropic Workload Identity Federation. Run it from main:
+# the federation rule only accepts job_workflow_ref values ending in
+# @refs/heads/main, so a run from any other branch is refused by design.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+# Identifiers, not credentials: safe to keep in a public repo.
+env:
+  FEDERATION_RULE_ID: fdrl_01Ci6QRtca3noucvb3AzXd2u
+  ORGANIZATION_ID: 606415c6-faec-44f0-9ec1-6d3ea24c7dd1
+  SERVICE_ACCOUNT_ID: svac_01FUXHGrjRHgXGqETCqvRytn
+  WORKSPACE_ID: wrkspc_01Rohu7wDjevqnG6gBSSA6YY
+
+jobs:
+  # Does the rule accept our token, and can that token call the API?
+  exchange:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - name: Exchange GitHub OIDC token and call Claude
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          JWT=$(curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https://api.anthropic.com" \
+            | jq -er '.value')
+          echo "::add-mask::$JWT"
+
+          echo "Claims the federation rule evaluates:"
+          jq -rR 'split(".")[1] | gsub("-";"+") | gsub("_";"/") | @base64d | fromjson
+            | {iss, aud, sub, repository_owner_id, job_workflow_ref}' <<< "$JWT"
+
+          # No curl -f: the error body is what explains a refusal.
+          ACCESS_TOKEN=$(jq -n --arg jwt "$JWT" '{
+              grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+              assertion: $jwt,
+              federation_rule_id: env.FEDERATION_RULE_ID,
+              organization_id: env.ORGANIZATION_ID,
+              service_account_id: env.SERVICE_ACCOUNT_ID,
+              workspace_id: env.WORKSPACE_ID
+            }' \
+            | curl -sS https://api.anthropic.com/v1/oauth/token \
+                -H "content-type: application/json" --data @- \
+            | jq -er '.access_token // error(tojson)')
+          echo "::add-mask::$ACCESS_TOKEN"
+          echo "Token exchange succeeded."
+
+          curl -sS https://api.anthropic.com/v1/messages \
+            -H "authorization: Bearer $ACCESS_TOKEN" \
+            -H "anthropic-version: 2026-10-21" \
+            -H "content-type: application/json" \
+            --data '{"model": "claude-sonnet-5-5", "max_tokens": 64, "messages": [{"role": "user", "content": "Reply with exactly: OK"}]}' \
+            | jq -e 'if .type == "error" then error(tojson) else {model, content, usage} end'
+
+  # Does the action's built-in WIF work for us? The exchange can succeed while
+  # the action still fails with "Credit balance is too low"
+  # (anthropics/claude-code-action#1888, #2134), so it is tested separately.
+  action:
+    needs: exchange
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Run Claude Code Action with native WIF
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          github_token: ${{ github.token }}
+          anthropic_federation_rule_id: ${{ env.FEDERATION_RULE_ID }}
+          anthropic_organization_id: ${{ env.ORGANIZATION_ID }}
+          anthropic_service_account_id: ${{ env.SERVICE_ACCOUNT_ID }}
+          anthropic_workspace_id: ${{ env.WORKSPACE_ID }}
+          prompt: "Reply with exactly: OK"
+          claude_args: |
+            --model claude-sonnet-5-5
+            --max-turns 2
