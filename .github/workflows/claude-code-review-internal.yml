@@ -21,6 +21,7 @@ jobs:
     with:
       allow_approve: true
       use_wif: true
+      require_approval: true
       additional_context: |
         This repo contains reusable GitHub Actions workflows for the Innago org.
         Focus on:
