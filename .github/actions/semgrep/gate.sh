@@ -1,11 +1,26 @@
 #!/usr/bin/env bash
 # Reads a Semgrep JSON report, annotates each finding, and exits 1 if any
 # finding is blocking: ERROR, or CRITICAL/HIGH on rules that use the newer
-# severity scale. Usage: gate.sh <report.json>
+# severity scale. Also fails if the scan itself broke, since that report has
+# no findings and would look clean. Usage: gate.sh <report.json>
 set -euo pipefail
 
 report="$1"
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+if ! jq -e '.results | type == "array"' "$report" > /dev/null 2>&1; then
+  echo "::error::Semgrep wrote no usable report; the scan did not complete"
+  exit 2
+fi
+
+# level "warn" (e.g. a file Semgrep can only partly parse) is routine.
+scan_errors=$(jq -r '.errors[]? | select(.level == "error") | .message // .type | tostring | gsub("\n"; " ")' "$report")
+if [ -n "$scan_errors" ]; then
+  while IFS= read -r message; do
+    echo "::error::Semgrep scan failed: ${message}"
+  done <<< "$scan_errors"
+  exit 2
+fi
 
 annotation_level() {
   case "$1" in
