@@ -17,6 +17,11 @@ on:
         description: "GitHub organization whose GitHub Packages NuGet feed is added before restore. Empty means use the repo's own NuGet config only."
         type: string
         default: ''
+      outdated_exclude:
+        required: false
+        description: "Packages the outdated check skips, one per line or comma-separated. Each entry excludes every package whose name contains it (dotnet-outdated --exclude). Use for packages that must stay behind, such as Roslyn in a source generator, which can't be newer than the SDK's compiler."
+        type: string
+        default: ''
     secrets:
       SEMGREP_APP_TOKEN:
         description: 'Semgrep AppSec Platform token; without it, sast runs the open-source ruleset'
@@ -208,6 +213,7 @@ jobs:
           GHCR_TOKEN: ${{ secrets.githubToken }}
           NuGetPackageSourceCredentials_github: "Username=${{ github.actor }};Password=${{ secrets.githubToken }}"
           NUGET_FEED_ORG: ${{ inputs.nugetFeedOrganization }}
+          OUTDATED_EXCLUDE: ${{ inputs.outdated_exclude }}
         shell: bash
         run: |
           set -euo pipefail
@@ -228,11 +234,24 @@ jobs:
             solution=$(find . -type f -name '*.sln')
           fi
 
+          exclude_args=()
+          while IFS= read -r entry; do
+            entry="${entry#"${entry%%[![:space:]]*}"}"
+            entry="${entry%"${entry##*[![:space:]]}"}"
+            if [[ -n "$entry" ]]; then
+              exclude_args+=(--exclude "$entry")
+            fi
+          done < <(tr ',' '\n' <<< "${OUTDATED_EXCLUDE}")
+          if (( ${#exclude_args[@]} )); then
+            echo "Skipping packages matching: ${OUTDATED_EXCLUDE//$'\n'/ }"
+          fi
+
           # Global tools may target an older runtime than the repo's SDK
           DOTNET_ROLL_FORWARD=Major dotnet outdated "${solution}" \
             --output outdated.json \
             --fail-on-updates \
-            --version-lock Major
+            --version-lock Major \
+            "${exclude_args[@]}"
       - shell: bash
         if: failure()
         name: Transform
