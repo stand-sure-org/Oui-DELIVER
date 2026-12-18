@@ -225,6 +225,25 @@ gh attestation verify MyLibrary.1.0.0.nupkg -R my-org/my-library \
   --signer-workflow stand-sure-org/Oui-DELIVER/.github/workflows/build-publish.yml
 ```
 
+### Prebuild step (.NET build-publish)
+
+`prebuild_command` runs a bash command in the repository root after checkout, before restore and
+build. Use it for files the .NET build needs but git doesn't track, such as a web page the project
+embeds. A non-zero exit fails the job.
+
+```yaml
+    with:
+      prebuild_node_version_file: web/board/.nvmrc
+      prebuild_packages_token: true
+      prebuild_command: cd web/board && npm ci && npm run build && test -f dist/board.html
+```
+
+- `prebuild_node_version_file` runs `actions/setup-node` with that file first. Leave it empty if the
+  command doesn't need Node.
+- `prebuild_packages_token: true` passes the job's `GITHUB_TOKEN` to the command as `NODE_AUTH_TOKEN`,
+  and points the `@<repository owner>` npm scope at GitHub Packages. Other packages still come from
+  npmjs. Without it, the command gets no token.
+
 ## 🏗️ Architecture
 
 ### CI/CD workflows and actions
