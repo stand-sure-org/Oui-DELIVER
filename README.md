@@ -6,7 +6,7 @@
 [![GitHub Actions](https://img.shields.io/badge/GitHub-Actions-2088FF?logo=github-actions&logoColor=white)](https://github.com/features/actions)
 [![Claude AI](https://img.shields.io/badge/Claude-AI%20Powered-8B5CF6)](https://www.anthropic.com/claude)
 
-Oui-DELIVER provides production-ready, reusable GitHub Actions workflows for .NET, Node.js, Python, Angular, and Next.js projects. Deploy with confidence using our comprehensive CI/CD pipeline that includes security scanning, automated testing, container builds, AI-powered code quality review, and deployment risk assessment.
+Oui-DELIVER provides production-ready, reusable GitHub Actions workflows for .NET, Node.js, Python, Angular, and Next.js projects. Deploy with confidence using our comprehensive CI/CD pipeline that includes security scanning, automated testing, container builds, and AI-powered code quality review.
 
 ## 🚀 Quick Start
 
@@ -57,7 +57,6 @@ jobs:
 | **[publish-react-lib.yml](.github/workflows/publish-react-lib.yml)** | Build, test and publish version-bumped React libraries to GitHub Packages ([docs](.github/workflows/README-PUBLISH-REACT-LIB.md)) | React |
 | **[merge-checks.yml](.github/workflows/merge-checks.yml)** | Security scanning, vulnerability checks, license validation | All |
 | **[kaizen-code-review.yml](.github/workflows/kaizen-code-review.yml)** | AI-powered code quality review following the "Boy Scout Rule" - leave code better than you found it | All |
-| **[deployment-risk-assessment.yml](.github/workflows/deployment-risk-assessment.yml)** | AI-powered deployment risk analysis with Claude | All |
 | **[semver.yml](.github/workflows/semver.yml)** | Semantic versioning automation | All |
 
 ### Actions
@@ -89,17 +88,6 @@ Automatically review pull requests with incremental improvement suggestions foll
 
 **Learn More**: [Kaizen Skill Documentation](.github/skills/kaizen-review-workflow-client/SKILL.md)
 
-### Deployment Risk Assessment
-
-Automatically assess deployment risk for pull requests using Claude AI:
-
-- **Code Analysis**: Detects critical path changes, API modifications, file counts
-- **Production Health**: Checks active anomalies and observability status
-- **Deployment History**: Analyzes deployment frequency and success rates
-- **Risk Scoring**: 0-10 scale with actionable recommendations
-
-**Learn More**: [Deployment Risk Assessment Guide](.github/workflows/README-DEPLOYMENT-RISK.md)
-
 **Claude Integration**: [CLAUDE.md](CLAUDE.md)
 
 ## 🔒 Security & Compliance
@@ -120,8 +108,7 @@ All workflows include comprehensive security checks:
 
 - **[Getting Started](docs/getting-started.md)** *(coming soon)*
 - **[Kaizen Code Review Skill](.github/skills/kaizen-review-workflow-client/SKILL.md)**
-- **[Deployment Risk Assessment](.github/workflows/README-DEPLOYMENT-RISK.md)**
-- **[Architecture](.github/workflows/README-DEPLOYMENT-RISK-ARCHITECTURE.md)**
+- **[Deployment Risk Assessment (archived)](archive/deployment-risk/README.md)**
 - **[Claude Integration Guide](CLAUDE.md)**
 - **[Contributing](CONTRIBUTING.md)** *(coming soon)*
 
@@ -189,18 +176,6 @@ jobs:
       githubToken: ${{ secrets.GITHUB_TOKEN }}
       cosignKey: ${{ secrets.COSIGN_KEY }}
       cosignPassword: ${{ secrets.COSIGN_PASSWORD }}
-
-  risk-assessment:
-    if: github.event_name == 'pull_request'
-    uses: stand-sure-org/Oui-DELIVER/.github/workflows/deployment-risk-assessment.yml@main
-    with:
-      pr_number: ${{ github.event.pull_request.number }}
-      base_branch: ${{ github.event.pull_request.base.ref }}
-    secrets:
-      ANTHROPIC_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      DEPLOYMENT_RISK_MCP_URL: ${{ secrets.DEPLOYMENT_RISK_MCP_URL }}
-      TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      DEPLOYMENT_RISK_WAF_KEY: ${{ secrets.DEPLOYMENT_RISK_API_KEY }}
 ```
 
 ### Signed provenance for NuGet packages

@@ -20,24 +20,11 @@ The Claude Code Action is an official GitHub Action from Anthropic that enables 
 
 ## Our Claude-Powered Workflows
 
-### 1. Deployment Risk Assessment
+### 1. Deployment Risk Assessment (archived)
 
-**Purpose**: Automatically assess deployment risk for pull requests
-
-**What Claude Does**:
-- Analyzes git diffs and identifies critical changes
-- Queries deployment history via MCP tools
-- Evaluates production health metrics
-- Calculates risk scores based on multiple factors
-- Posts comprehensive risk assessment as PR comments
-
-**Key Features**:
-- Uses MCP to connect to remote risk assessment server
-- Custom skill defines risk scoring methodology
-- Provides actionable deployment recommendations
-- Considers code changes, deployment history, and production health
-
-**Learn More**: [.github/workflows/README-DEPLOYMENT-RISK.md](.github/workflows/README-DEPLOYMENT-RISK.md)
+Archived in [archive/deployment-risk/](archive/deployment-risk/README.md): it depended on Innago-era
+MCP infrastructure. A similar workflow may be written later; the archive is reference material, not a
+workflow GitHub runs.
 
 ### 2. @claude Mention Handler
 
@@ -103,7 +90,7 @@ We define **skills** (system prompts) that give Claude specific expertise for ea
 - **Output Format**: Structure of responses
 - **Tools**: MCP tools available for use
 
-Example skill location: `.github/skills/deployment-risk-workflow-client/SKILL.md`
+Example skill location: `.github/skills/claude-code-reviewer/SKILL.md`
 
 ### MCP (Model Context Protocol) Integration
 
@@ -492,10 +479,9 @@ We're exploring:
 - [MCP GitHub Discussions](https://github.com/modelcontextprotocol/modelcontextprotocol/discussions)
 
 ### Internal Resources
-- [Deployment Risk Assessment README](.github/workflows/README-DEPLOYMENT-RISK.md)
-- [Architecture Documentation](.github/workflows/README-DEPLOYMENT-RISK-ARCHITECTURE.md)
+- [Deployment Risk Assessment (archived)](archive/deployment-risk/README.md)
 - [Contributing Guide](CONTRIBUTING.md)
 
 ---
 
-**Ready to build with Claude?** Start by exploring our [Deployment Risk Assessment workflow](.github/workflows/README-DEPLOYMENT-RISK.md) as a reference implementation!
+**Ready to build with Claude?** Start with the [code review workflow](.github/workflows/README-CLAUDE-CODE-REVIEW.md) as a reference implementation.
