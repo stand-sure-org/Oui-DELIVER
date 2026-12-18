@@ -99,6 +99,52 @@ jobs:
             echo "Retired fix prompt comment $id"
           done
 
+      # Lets re-reviews close their own threads once a later commit fixes them,
+      # so stale Claude threads don't hold up "conversations must be resolved".
+      # Claude's sandbox rejects commands containing braces, so it can't call
+      # GraphQL itself. The script comes from this reusable workflow, never from
+      # the PR checkout, so a PR can't change what the reviewer runs. It only
+      # resolves threads Claude started.
+      - name: Install review-thread helper
+        if: steps.check-key.outputs.skip != 'true' && github.event.pull_request.number
+        run: |
+          cat > /tmp/review-threads <<'SCRIPT'
+          #!/usr/bin/env bash
+          # review-threads list PR | reply THREAD_ID BODY | resolve THREAD_ID
+          set -euo pipefail
+          repo="${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
+          owner="${repo%/*}"; name="${repo#*/}"
+          # GraphQL reports the claude[bot] app as "claude".
+          first_author() {
+            # shellcheck disable=SC2016 # $t is a GraphQL variable, not shell
+            gh api graphql -f t="$1" \
+              -f query='query($t:ID!){node(id:$t){... on PullRequestReviewThread{comments(first:1){nodes{author{login}}}}}}' \
+              --jq '.data.node.comments.nodes[0].author.login'
+          }
+          case "${1:-}" in
+            list)
+              # shellcheck disable=SC2016 # GraphQL variables, not shell
+              gh api graphql -F n="$2" -f o="$owner" -f r="$name" \
+                -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{author{login} path line body}}}}}}}' \
+                --jq '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | select(.comments.nodes[0].author.login == "claude") | "\(.id)\t\(.comments.nodes[0].path):\(.comments.nodes[0].line)\t\(.comments.nodes[0].body | split("\n")[0])"' ;;
+            reply)
+              if [ "$(first_author "$2")" != "claude" ]; then echo "refusing: not a Claude thread" >&2; exit 1; fi
+              # shellcheck disable=SC2016 # GraphQL variables, not shell
+              gh api graphql -f t="$2" -f b="$3" \
+                -f query='mutation($t:ID!,$b:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$t,body:$b}){comment{id}}}' >/dev/null
+              echo replied ;;
+            resolve)
+              author=$(first_author "$2")
+              if [ "$author" != "claude" ]; then echo "refusing: thread started by $author" >&2; exit 1; fi
+              # shellcheck disable=SC2016 # $t is a GraphQL variable, not shell
+              gh api graphql -f t="$2" \
+                -f query='mutation($t:ID!){resolveReviewThread(input:{threadId:$t}){thread{isResolved}}}' \
+                --jq '.data.resolveReviewThread.thread.isResolved' ;;
+            *) echo "usage: review-threads list PR | reply THREAD_ID BODY | resolve THREAD_ID" >&2; exit 2 ;;
+          esac
+          SCRIPT
+          chmod 0755 /tmp/review-threads
+
       - name: PR Review
         if: steps.check-key.outputs.skip != 'true' && !inputs.use_wif
         uses: anthropics/claude-code-action@02438e66d09982e371c6559d3a2ccdff9032f203 # v1.0.77
@@ -151,6 +197,18 @@ jobs:
                - API documentation accuracy
 
             4. Collect all issues with their exact file path and diff line position.
+
+               Re-reviews (you reviewed this PR before): list your own open threads with
+                 /tmp/review-threads list ${{ github.event.pull_request.number }}
+               which prints THREAD_ID<TAB>path:line<TAB>title. For each one:
+               - fixed by the new commits: reply, then resolve it:
+                   /tmp/review-threads reply THREAD_ID "Resolved by <short sha>: <what changed>"
+                   /tmp/review-threads resolve THREAD_ID
+                 Keep the reply plain text (no braces or backticks).
+               - not fixed: leave it open, don't post the finding again, and count it
+                 when you choose the verdict.
+               The helper only touches threads you started. Never resolve anyone
+               else's thread or try to work around that.
 
             5. Choose a verdict:
                - Use REQUEST_CHANGES if any of these are present: security vulnerabilities,
@@ -218,7 +276,7 @@ jobs:
 
             ${{ inputs.additional_context }}
           claude_args: |
-            --allowedTools "Bash(gh:*)"
+            --allowedTools "Bash(gh:*),Bash(/tmp/review-threads:*)"
 
       # Same review, authenticated by exchanging the GitHub OIDC token. Needs a
       # newer action than the v1.0.77 pin above, which has no WIF inputs. The IDs
@@ -239,7 +297,7 @@ jobs:
           prompt: *review-prompt
           claude_args: |
             --model claude-sonnet-5-5
-            --allowedTools "Bash(gh:*)"
+            --allowedTools "Bash(gh:*),Bash(/tmp/review-threads:*)"
 
       # Runs after the review step, whose reviews are posted before it exits. A
       # green job alone does not mean reviewed: the review is skipped without
