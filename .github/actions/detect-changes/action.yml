@@ -23,20 +23,40 @@ runs:
     - name: Get changed files
       id: changed
       shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       run: |
-        # In a PR context, compare against the merge base
-        if [[ -n "${{ github.event.pull_request.base.sha }}" ]]; then
-          BASE_SHA="${{ github.event.pull_request.base.sha }}"
-          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+        CHANGED=""
+        if [[ -n "$PR_NUMBER" ]]; then
+          # 1. The PR's own file list from the API: exact, and needs no git
+          #    history. Renames list both paths. The API stops at 3000 files,
+          #    so a list that long is treated as unknown.
+          if API_FILES=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" \
+              --jq '.[] | .filename, (.previous_filename // empty)' 2>/dev/null); then
+            if [[ $(printf '%s\n' "$API_FILES" | grep -c .) -lt 3000 ]]; then
+              CHANGED="$API_FILES"
+            fi
+          else
+            echo "::notice::PR files API unavailable (the token may lack pull-requests: read); using git."
+          fi
 
-          # Ensure we have both commits
-          git fetch --depth=1 origin "$BASE_SHA" 2>/dev/null || true
-          git fetch --depth=1 origin "$HEAD_SHA" 2>/dev/null || true
-
-          CHANGED=$(git diff --name-only "$BASE_SHA"..."$HEAD_SHA" 2>/dev/null || echo "")
+          # 2. git fallback. A two-dot diff compares the two trees directly, so
+          #    it works on depth-1 fetches (the three-dot form needs a merge
+          #    base, which a shallow clone lacks, so it always failed). It can
+          #    also list files changed on the base since the branch point,
+          #    which only means more checks run, never fewer.
+          if [[ -z "$CHANGED" ]]; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true
+            CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || echo "")
+          fi
         else
-          # Fallback: compare against parent commit (push events, workflow_dispatch)
-          CHANGED=$(git diff --name-only HEAD~1 2>/dev/null || echo "")
+          # Push events, workflow_dispatch: compare against the parent commit.
+          git fetch --no-tags --deepen=1 origin 2>/dev/null || true
+          CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "")
         fi
 
         if [[ -z "$CHANGED" ]]; then
@@ -95,6 +115,8 @@ runs:
             */package.json|package.json|*/package-lock.json|package-lock.json)
               DEPS=true ;;
             */yarn.lock|yarn.lock|*/pnpm-lock.yaml|pnpm-lock.yaml|*/bun.lockb|bun.lockb)
+              DEPS=true ;;
+            */bun.lock|bun.lock|*/npm-shrinkwrap.json|npm-shrinkwrap.json|*/uv.lock|uv.lock)
               DEPS=true ;;
             */requirements*.txt|requirements*.txt|*/pyproject.toml|pyproject.toml)
               DEPS=true ;;
