@@ -43,6 +43,31 @@ on:
         description: "Node version file to read (e.g. '.nvmrc'). Empty uses lts/*."
         type: string
         default: ""
+      use_container_checks:
+        required: false
+        description: "Opt-in: run audit and outdated in the Oui-DELIVER Node check image, and skip checks with a valid signed GHCR attestation for unchanged inputs (caller grants contents: read, packages: read). The image's Node version is used, not node_version_file."
+        type: boolean
+        default: false
+      check_image:
+        required: false
+        description: "Container image for the containerized Node checks (recommended: digest-pinned ghcr.io/stand-sure-org/oui-checks-node@sha256:...)"
+        type: string
+        default: "ghcr.io/stand-sure-org/oui-checks-node:latest"
+      verifier_image:
+        required: false
+        description: "Lightweight image used by verify-attestations to extract oui-check, oras and the bundled allowed_signers without pulling the full Node image"
+        type: string
+        default: "ghcr.io/stand-sure-org/oui-checks-generic-lite:latest"
+      attestation_store:
+        required: false
+        description: "OCI attestation store URI"
+        type: string
+        default: "oci://ghcr.io/stand-sure-org/oui-check-attestations"
+      allowed_signers_path:
+        required: false
+        description: "Path in caller repo to an allowed_signers file (optional; falls back to /etc/oui-check/allowed_signers in verifier_image)"
+        type: string
+        default: ""
     secrets:
       SEMGREP_APP_TOKEN:
         description: 'Semgrep AppSec Platform token; without it, sast runs the open-source ruleset'
@@ -76,6 +101,84 @@ jobs:
         id: changes
         uses: stand-sure-org/Oui-DELIVER/.github/actions/detect-changes@main
 
+  verify-attestations:
+    name: Verify Cached Attestations
+    needs: [detect]
+    if: ${{ inputs.use_container_checks && needs.detect.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      cached_gitleaks: ${{ steps.check.outputs.cached_gitleaks }}
+      cached_node_audit: ${{ steps.check.outputs.cached_node_audit }}
+      cached_node_outdated: ${{ steps.check.outputs.cached_node_outdated }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 10
+
+      - name: Login to GHCR
+        uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.githubToken || secrets.GITHUB_TOKEN }}
+
+      - name: Verify signed attestations in GHCR
+        id: check
+        shell: bash
+        env:
+          CHECK_IMAGE: ${{ inputs.check_image }}
+          VERIFIER_IMAGE: ${{ inputs.verifier_image }}
+          ATTEST_STORE: ${{ inputs.attestation_store }}
+          ALLOWED_SIGNERS_PATH: ${{ inputs.allowed_signers_path }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          # Pull only the lightweight verifier image, so cache hits never
+          # download the full Node check image.
+          docker pull --quiet "$VERIFIER_IMAGE"
+          CID=$(docker create "$VERIFIER_IMAGE")
+          docker cp "${CID}:/usr/local/bin/oui-check" /tmp/oui-check
+          docker cp "${CID}:/usr/local/bin/oras" /tmp/oras
+          docker cp "${CID}:/etc/oui-check/allowed_signers" /tmp/default_allowed_signers 2>/dev/null || true
+          docker rm "$CID" >/dev/null
+          chmod +x /tmp/oui-check /tmp/oras
+
+          # Resolve the check image digest remotely, without pulling it.
+          if [[ "$CHECK_IMAGE" == *@sha256:* ]]; then
+            IMG_DIGEST="sha256:${CHECK_IMAGE##*@sha256:}"
+          else
+            IMG_DIGEST=$(/tmp/oras resolve "$CHECK_IMAGE")
+          fi
+
+          SIGNERS="$ALLOWED_SIGNERS_PATH"
+          if [[ -z "$SIGNERS" || ! -f "$SIGNERS" ]]; then
+            SIGNERS="/tmp/default_allowed_signers"
+          fi
+          if [[ ! -f "$SIGNERS" ]] || ! grep -qEv '^\s*(#|$)' "$SIGNERS"; then
+            echo "No active entries in allowed_signers; skipping cache lookup."
+            for key in gitleaks node_audit node_outdated; do
+              echo "cached_${key}=false" >> "$GITHUB_OUTPUT"
+            done
+            exit 0
+          fi
+
+          for chk in gitleaks node-audit node-outdated; do
+            key="${chk//-/_}"
+            if /tmp/oui-check verify \
+              --repo . \
+              --ref HEAD \
+              --check "$chk" \
+              --image-digest "$IMG_DIGEST" \
+              --store "$ATTEST_STORE" \
+              --allowed-signers "$SIGNERS" \
+              --ref-type "$REF_TYPE"; then
+              echo "cached_${key}=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "cached_${key}=false" >> "$GITHUB_OUTPUT"
+            fi
+          done
+
   sast:
     needs: [detect]
     if: needs.detect.outputs.docs_only != 'true'
@@ -89,8 +192,8 @@ jobs:
           app-token: ${{ secrets.SEMGREP_APP_TOKEN }}
 
   secrets:
-    needs: [detect]
-    if: needs.detect.outputs.docs_only != 'true'
+    needs: [detect, verify-attestations]
+    if: ${{ !cancelled() && needs.detect.outputs.docs_only != 'true' && (!inputs.use_container_checks || needs.verify-attestations.outputs.cached_gitleaks != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     container:
@@ -112,8 +215,8 @@ jobs:
           gitleaks git --verbose --log-level trace  --log-opts="-n 10"
 
   vulnerabilities:
-    needs: [detect]
-    if: needs.detect.outputs.deps_changed == 'true' || needs.detect.result != 'success'
+    needs: [detect, verify-attestations]
+    if: ${{ !cancelled() && (needs.detect.outputs.deps_changed == 'true' || needs.detect.result != 'success') && (!inputs.use_container_checks || needs.verify-attestations.outputs.cached_node_audit != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -125,7 +228,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
       - name: Setup Node
-        if: ${{ !inputs.use_bun }}
+        if: ${{ !inputs.use_container_checks && !inputs.use_bun }}
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           # setup-node prefers node-version over node-version-file, so leave it
@@ -134,12 +237,13 @@ jobs:
           node-version-file: ${{ inputs.node_version_file }}
 
       - name: Setup Bun
-        if: ${{ inputs.use_bun }}
+        if: ${{ !inputs.use_container_checks && inputs.use_bun }}
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
 
       - name: Install dependencies
+        if: ${{ !inputs.use_container_checks }}
         env:
           USE_BUN: "${{ inputs.use_bun }}"
         run: |
@@ -149,7 +253,35 @@ jobs:
             npm ci
           fi
 
+      - name: Login to GHCR
+        if: ${{ inputs.use_container_checks }}
+        uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.githubToken || secrets.GITHUB_TOKEN }}
+
+      - name: Run containerized node-audit
+        if: ${{ inputs.use_container_checks }}
+        shell: bash
+        env:
+          CHECK_IMAGE: ${{ inputs.check_image }}
+          USE_BUN: ${{ inputs.use_bun }}
+          AUDIT_CONFIG_PATH: ${{ inputs.audit_config_path }}
+          AUDIT_LEVEL: ${{ inputs.audit_level }}
+        run: |
+          set -euo pipefail
+          # NODE_AUTH_TOKEN (job env) is passed through for private registries
+          # referenced by the repo's .npmrc.
+          docker run --rm \
+            -e NODE_AUTH_TOKEN \
+            -v "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:ro" \
+            -w "${GITHUB_WORKSPACE}" \
+            "$CHECK_IMAGE" \
+            exec node-audit --workdir "${GITHUB_WORKSPACE}" --use-bun="$USE_BUN" --audit-config "$AUDIT_CONFIG_PATH" --audit-level "$AUDIT_LEVEL"
+
       - name: Security audit
+        if: ${{ !inputs.use_container_checks }}
         shell: bash
         env:
           USE_BUN: "${{ inputs.use_bun }}"
@@ -201,8 +333,8 @@ jobs:
           echo '```' >> $GITHUB_STEP_SUMMARY
 
   outdated:
-    needs: [detect]
-    if: needs.detect.outputs.deps_changed == 'true' || needs.detect.result != 'success'
+    needs: [detect, verify-attestations]
+    if: ${{ !cancelled() && (needs.detect.outputs.deps_changed == 'true' || needs.detect.result != 'success') && (!inputs.use_container_checks || needs.verify-attestations.outputs.cached_node_outdated != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -214,7 +346,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
       - name: Setup Node
-        if: ${{ !inputs.use_bun }}
+        if: ${{ !inputs.use_container_checks && !inputs.use_bun }}
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           # setup-node prefers node-version over node-version-file, so leave it
@@ -223,12 +355,13 @@ jobs:
           node-version-file: ${{ inputs.node_version_file }}
 
       - name: Setup Bun
-        if: ${{ inputs.use_bun }}
+        if: ${{ !inputs.use_container_checks && inputs.use_bun }}
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
 
       - name: Install dependencies
+        if: ${{ !inputs.use_container_checks }}
         env:
           USE_BUN: "${{ inputs.use_bun }}"
         run: |
@@ -238,7 +371,35 @@ jobs:
             npm ci
           fi
 
+      - name: Login to GHCR
+        if: ${{ inputs.use_container_checks }}
+        uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.githubToken || secrets.GITHUB_TOKEN }}
+
+      - name: Run containerized node-outdated
+        if: ${{ inputs.use_container_checks }}
+        shell: bash
+        env:
+          CHECK_IMAGE: ${{ inputs.check_image }}
+          USE_BUN: ${{ inputs.use_bun }}
+          OUTDATED_TARGET: ${{ inputs.outdated_target }}
+          IGNORED_OUTDATED_PACKAGES: ${{ inputs.ignored_outdated_packages }}
+        run: |
+          set -euo pipefail
+          # NODE_AUTH_TOKEN (job env) is passed through for private registries
+          # referenced by the repo's .npmrc.
+          docker run --rm \
+            -e NODE_AUTH_TOKEN \
+            -v "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:ro" \
+            -w "${GITHUB_WORKSPACE}" \
+            "$CHECK_IMAGE" \
+            exec node-outdated --workdir "${GITHUB_WORKSPACE}" --use-bun="$USE_BUN" --outdated-target "$OUTDATED_TARGET" --ignored-outdated "$IGNORED_OUTDATED_PACKAGES"
+
       - name: Check outdated dependencies with npm-check-updates
+        if: ${{ !inputs.use_container_checks }}
         shell: bash
         env:
           USE_BUN: "${{ inputs.use_bun }}"
