@@ -1,6 +1,9 @@
 package executor
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestBuildAuditCIConfig(t *testing.T) {
 	cases := []struct {
@@ -25,5 +28,26 @@ func TestBuildAuditCIConfig(t *testing.T) {
 
 	if _, err := buildAuditCIConfig("invalid"); err == nil {
 		t.Fatalf("expected error for invalid audit level")
+	}
+}
+
+func TestNodeOutdatedArgs(t *testing.T) {
+	cases := []struct {
+		name string
+		opts Options
+		want []string
+	}{
+		{"defaults fail on any upgrade", Options{}, []string{"--errorLevel", "2"}},
+		{"cooldown zero is off", Options{OutdatedCooldownDays: 0}, []string{"--errorLevel", "2"}},
+		{"all options", Options{OutdatedTarget: "minor", IgnoredOutdated: "vite,react", OutdatedCooldownDays: 7},
+			[]string{"--errorLevel", "2", "--target", "minor", "--reject", "vite,react", "--cooldown", "7"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := nodeOutdatedArgs(tc.opts)
+			if strings.Join(got, " ") != strings.Join(tc.want, " ") {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

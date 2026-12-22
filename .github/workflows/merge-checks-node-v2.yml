@@ -23,6 +23,11 @@ on:
         description: "Target update level: latest, minor, patch, @next, @beta"
         type: string
         default: "latest"
+      outdated_cooldown_days:
+        required: false
+        description: "Grace period in days: a release only counts as outdated once it is this old (npm-check-updates --cooldown; matches Dependabot's cooldown.default-days). 0 flags every newer release at once."
+        type: number
+        default: 7
       audit_config_path:
         required: false
         description: "Path to audit-ci.jsonc config file (optional)"
@@ -387,6 +392,7 @@ jobs:
           USE_BUN: ${{ inputs.use_bun }}
           OUTDATED_TARGET: ${{ inputs.outdated_target }}
           IGNORED_OUTDATED_PACKAGES: ${{ inputs.ignored_outdated_packages }}
+          OUTDATED_COOLDOWN_DAYS: ${{ inputs.outdated_cooldown_days }}
         run: |
           set -euo pipefail
           # NODE_AUTH_TOKEN (job env) is passed through for private registries
@@ -396,7 +402,7 @@ jobs:
             -v "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:ro" \
             -w "${GITHUB_WORKSPACE}" \
             "$CHECK_IMAGE" \
-            exec node-outdated --workdir "${GITHUB_WORKSPACE}" --use-bun="$USE_BUN" --outdated-target "$OUTDATED_TARGET" --ignored-outdated "$IGNORED_OUTDATED_PACKAGES"
+            exec node-outdated --workdir "${GITHUB_WORKSPACE}" --use-bun="$USE_BUN" --outdated-target "$OUTDATED_TARGET" --ignored-outdated "$IGNORED_OUTDATED_PACKAGES" --outdated-cooldown-days "$OUTDATED_COOLDOWN_DAYS"
 
       - name: Check outdated dependencies with npm-check-updates
         if: ${{ !inputs.use_container_checks }}
@@ -405,10 +411,18 @@ jobs:
           USE_BUN: "${{ inputs.use_bun }}"
           OUTDATED_TARGET: "${{ inputs.outdated_target }}"
           IGNORED_OUTDATED_PACKAGES: "${{ inputs.ignored_outdated_packages }}"
+          OUTDATED_COOLDOWN_DAYS: "${{ inputs.outdated_cooldown_days }}"
         run: |
           set -o pipefail
-          # Build npm-check-updates command as array (no eval)
-          NCU_ARGS=(--errorLevel 1)
+          # Build npm-check-updates command as array (no eval).
+          # --errorLevel 2 exits non-zero when upgrades exist; level 1 only
+          # fails on errors, so this check used to pass with outdated packages.
+          NCU_ARGS=(--errorLevel 2)
+
+          # Grace period: a release younger than this isn't reported yet.
+          if [ -n "$OUTDATED_COOLDOWN_DAYS" ] && [ "$OUTDATED_COOLDOWN_DAYS" != "0" ]; then
+            NCU_ARGS+=(--cooldown "$OUTDATED_COOLDOWN_DAYS")
+          fi
 
           # Add target filtering
           if [ -n "$OUTDATED_TARGET" ]; then
@@ -421,8 +435,8 @@ jobs:
           fi
 
           # Run check and capture output
-          echo "Running: npx npm-check-updates ${NCU_ARGS[*]}"
-          npx --yes npm-check-updates "${NCU_ARGS[@]}" 2>&1 | tee outdated.log || {
+          echo "Running: npx npm-check-updates@23.1.1 ${NCU_ARGS[*]}"
+          npx --yes npm-check-updates@23.1.1 "${NCU_ARGS[@]}" 2>&1 | tee outdated.log || {
             EXIT_CODE=$?
             echo "## Outdated Dependencies Found" >> $GITHUB_STEP_SUMMARY
             echo '```' >> $GITHUB_STEP_SUMMARY

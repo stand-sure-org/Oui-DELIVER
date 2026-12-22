@@ -462,27 +462,29 @@ func cmdExec(ctx context.Context, args []string) error {
 	auditCfg := fs.String("audit-config", "", "Path to audit-ci.jsonc")
 	outdatedTarget := fs.String("outdated-target", "latest", "Node outdated target")
 	ignoredOutdated := fs.String("ignored-outdated", "", "Ignored outdated packages")
+	outdatedCooldown := fs.Int("outdated-cooldown-days", 0, "Grace period in days before a newer release counts as outdated (0 = off)")
 	useBun := fs.Bool("use-bun", false, "Use bun audit")
 	allowedLicenses := fs.String("allowed-licenses", "", "Allowed Python licenses regex")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
 	return executor.Run(ctx, check, executor.Options{
-		WorkDir:            *workDir,
-		SubDir:             *subdir,
-		GitCommonDir:       *gitCommonDir,
-		ShellcheckSeverity: *shellcheckSev,
-		GitleaksDepth:      *gitleaksDepth,
-		SemgrepConfig:      *semgrepCfg,
-		GoTestFlags:        *goTestFlags,
-		AuditLevel:         *auditLevel,
-		AuditConfigPath:    *auditCfg,
-		OutdatedTarget:     *outdatedTarget,
-		IgnoredOutdated:    *ignoredOutdated,
-		UseBun:             *useBun,
-		AllowedLicenses:    *allowedLicenses,
-		Stdout:             os.Stdout,
-		Stderr:             os.Stderr,
+		WorkDir:              *workDir,
+		SubDir:               *subdir,
+		GitCommonDir:         *gitCommonDir,
+		ShellcheckSeverity:   *shellcheckSev,
+		GitleaksDepth:        *gitleaksDepth,
+		SemgrepConfig:        *semgrepCfg,
+		GoTestFlags:          *goTestFlags,
+		AuditLevel:           *auditLevel,
+		AuditConfigPath:      *auditCfg,
+		OutdatedTarget:       *outdatedTarget,
+		IgnoredOutdated:      *ignoredOutdated,
+		OutdatedCooldownDays: *outdatedCooldown,
+		UseBun:               *useBun,
+		AllowedLicenses:      *allowedLicenses,
+		Stdout:               os.Stdout,
+		Stderr:               os.Stderr,
 	})
 }
 

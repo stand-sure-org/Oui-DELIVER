@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/stand-sure-org/Oui-DELIVER/checks/internal/hasher"
@@ -31,10 +32,13 @@ type Options struct {
 	AuditConfigPath    string
 	OutdatedTarget     string
 	IgnoredOutdated    string
-	UseBun             bool
-	AllowedLicenses    string
-	Stdout             io.Writer
-	Stderr             io.Writer
+	// OutdatedCooldownDays is the grace period: releases younger than this
+	// are not reported (ncu --cooldown). 0 disables it.
+	OutdatedCooldownDays int
+	UseBun               bool
+	AllowedLicenses      string
+	Stdout               io.Writer
+	Stderr               io.Writer
 }
 
 func (o Options) targetDir() string {
@@ -351,14 +355,24 @@ func runNodeOutdated(ctx context.Context, opts Options) error {
 	if err != nil {
 		return err
 	}
-	args := []string{"--errorLevel", "1"}
+	return runStreaming(ctx, ws, nil, opts.Stdout, opts.Stderr, "ncu", nodeOutdatedArgs(opts)...)
+}
+
+// nodeOutdatedArgs builds the npm-check-updates arguments. --errorLevel 2
+// exits non-zero when upgrades exist; level 1 only fails on errors, which let
+// outdated packages pass.
+func nodeOutdatedArgs(opts Options) []string {
+	args := []string{"--errorLevel", "2"}
 	if opts.OutdatedTarget != "" {
 		args = append(args, "--target", opts.OutdatedTarget)
 	}
 	if opts.IgnoredOutdated != "" {
 		args = append(args, "--reject", opts.IgnoredOutdated)
 	}
-	return runStreaming(ctx, ws, nil, opts.Stdout, opts.Stderr, "ncu", args...)
+	if opts.OutdatedCooldownDays > 0 {
+		args = append(args, "--cooldown", strconv.Itoa(opts.OutdatedCooldownDays))
+	}
+	return args
 }
 
 // --- Python (uv) checks ---
