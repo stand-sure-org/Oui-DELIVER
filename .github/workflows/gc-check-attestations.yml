@@ -36,8 +36,19 @@ jobs:
           CUTOFF=$(date -u -d "${MAX_AGE_DAYS} days ago" +"%Y-%m-%dT%H:%M:%SZ")
           echo "Pruning oui-check-attestations in org=${ORG} older than ${CUTOFF} (dry_run=${DRY_RUN})"
 
-          VERSIONS=$(gh api --paginate "orgs/${ORG}/packages/container/oui-check-attestations/versions" \
-            --jq ".[] | select(.created_at < \"${CUTOFF}\") | .id" 2>/dev/null || true)
+          # Only a missing package (404: nothing has been attested yet) means
+          # there is nothing to prune. Any other API error (auth, rate limit,
+          # outage) fails the job, so a broken prune doesn't pass silently.
+          ERR_FILE=$(mktemp)
+          if ! VERSIONS=$(gh api --paginate "orgs/${ORG}/packages/container/oui-check-attestations/versions" \
+            --jq ".[] | select(.created_at < \"${CUTOFF}\") | .id" 2>"$ERR_FILE"); then
+            if grep -q "HTTP 404" "$ERR_FILE"; then
+              echo "Package oui-check-attestations does not exist yet; nothing to prune."
+              exit 0
+            fi
+            echo "::error::Listing attestation versions failed: $(cat "$ERR_FILE")"
+            exit 1
+          fi
 
           if [[ -z "$VERSIONS" ]]; then
             echo "No expired attestation versions found."

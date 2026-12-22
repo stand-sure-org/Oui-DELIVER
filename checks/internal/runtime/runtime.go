@@ -134,6 +134,10 @@ func ResolveImageDigest(ctx context.Context, kind Kind, image string) (string, e
 		return "", fmt.Errorf("inspect image %q via %s: %w (%s)", image, kind, err, strings.TrimSpace(stderr.String()))
 	}
 
+	if kind == Container {
+		return parseContainerInspect(stdout.Bytes())
+	}
+
 	raw := strings.TrimSpace(stdout.String())
 	if idx := strings.LastIndex(raw, "sha256:"); idx != -1 {
 		// Extract "sha256:" + 64 hex chars if present.

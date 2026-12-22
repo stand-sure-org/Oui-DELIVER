@@ -29,7 +29,7 @@ FROM golang:1.26-bookworm AS go-checks
 RUN apt-get update && apt-get install -y --no-install-recommends \
       git openssh-client ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && go install golang.org/x/vuln/cmd/govulncheck@latest \
+    && go install golang.org/x/vuln/cmd/govulncheck@v1.11.0 \
     && mkdir -p /cache/go/mod /cache/go/build /cache/golangci-lint
 
 COPY --from=oui-builder /out/oui-check /usr/local/bin/oui-check
