@@ -25,6 +25,7 @@ FROM python:3.12-slim AS python-uv-checks
 RUN apt-get update && apt-get install -y --no-install-recommends \
       git openssh-client ca-certificates jq \
     && rm -rf /var/lib/apt/lists/* \
+    && git config --system --add safe.directory '*' \
     && mkdir -p /cache/uv /cache/uv-venv
 
 COPY --from=oui-builder /out/oui-check /usr/local/bin/oui-check
