@@ -58,6 +58,11 @@ on:
         required: false
         type: string
         default: ""
+      use_attestation_cache:
+        required: false
+        description: "Skip checks that have a valid signed attestation for unchanged inputs, without switching the checks to docker run (use_container_checks). Lets toolchain jobs run on runs_on/job_container on a cache miss. Attestations must be signed with check_image's digest; pin check_image to the digest the signer used."
+        type: boolean
+        default: false
       use_container_checks:
         required: false
         description: "Opt-in: run audit and outdated in the Oui-DELIVER Node check image, and skip checks with a valid signed GHCR attestation for unchanged inputs (caller grants contents: read, packages: read). The image's Node version is used, not node_version_file."
@@ -119,7 +124,7 @@ jobs:
   verify-attestations:
     name: Verify Cached Attestations
     needs: [detect]
-    if: ${{ inputs.use_container_checks && needs.detect.outputs.docs_only != 'true' }}
+    if: ${{ (inputs.use_container_checks || inputs.use_attestation_cache) && needs.detect.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
@@ -224,7 +229,7 @@ jobs:
 
   secrets:
     needs: [detect, verify-attestations]
-    if: ${{ !cancelled() && needs.detect.outputs.docs_only != 'true' && (!inputs.use_container_checks || needs.verify-attestations.outputs.cached_gitleaks != 'true') }}
+    if: ${{ !cancelled() && needs.detect.outputs.docs_only != 'true' && (!(inputs.use_container_checks || inputs.use_attestation_cache) || needs.verify-attestations.outputs.cached_gitleaks != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     container:
@@ -247,7 +252,7 @@ jobs:
 
   vulnerabilities:
     needs: [detect, verify-attestations]
-    if: ${{ !cancelled() && (needs.detect.outputs.deps_changed == 'true' || needs.detect.result != 'success') && (!inputs.use_container_checks || needs.verify-attestations.outputs.cached_node_audit != 'true') }}
+    if: ${{ !cancelled() && (needs.detect.outputs.deps_changed == 'true' || needs.detect.result != 'success') && (!(inputs.use_container_checks || inputs.use_attestation_cache) || needs.verify-attestations.outputs.cached_node_audit != 'true') }}
     runs-on: ${{ inputs.runs_on }}
     container: ${{ inputs.job_container }}
     defaults:
@@ -370,7 +375,7 @@ jobs:
 
   outdated:
     needs: [detect, verify-attestations]
-    if: ${{ !cancelled() && (needs.detect.outputs.deps_changed == 'true' || needs.detect.result != 'success') && (!inputs.use_container_checks || needs.verify-attestations.outputs.cached_node_outdated != 'true') }}
+    if: ${{ !cancelled() && (needs.detect.outputs.deps_changed == 'true' || needs.detect.result != 'success') && (!(inputs.use_container_checks || inputs.use_attestation_cache) || needs.verify-attestations.outputs.cached_node_outdated != 'true') }}
     runs-on: ${{ inputs.runs_on }}
     container: ${{ inputs.job_container }}
     defaults:
