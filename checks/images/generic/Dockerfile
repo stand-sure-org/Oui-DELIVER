@@ -26,6 +26,9 @@ FROM ghcr.io/oras-project/oras:v1.2.3 AS oras-bin
 
 # Lightweight target: gitleaks + shellcheck + oui-check + oras + openssh-client
 FROM alpine:3.21 AS lite
+# safe.directory '*': this is a single-purpose CI image, not a multi-user host.
+# Job containers and the beelink signer run as root on a workspace owned by
+# another user, which git would otherwise refuse as dubious ownership.
 RUN apk add --no-cache git openssh-client bash ca-certificates \
     && git config --system --add safe.directory '*' \
     && mkdir -p /etc/oui-check

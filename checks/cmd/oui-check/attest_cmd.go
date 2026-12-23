@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -53,6 +54,11 @@ func cmdAttest(ctx context.Context, args []string) error {
 	if len(checks) == 0 {
 		return fmt.Errorf("--checks is required")
 	}
+	for _, c := range checks {
+		if !slices.Contains(hasher.AllChecks, c) {
+			return fmt.Errorf("unknown check %q (known: %s)", c, strings.Join(hasher.AllChecks, ", "))
+		}
+	}
 	want := strings.ToLower(strings.TrimSpace(*expectSHA))
 	if !fullSHA.MatchString(want) {
 		return fmt.Errorf("--expect-sha must be a full 40-character commit SHA, got %q", *expectSHA)
@@ -86,6 +92,14 @@ func cmdAttest(ctx context.Context, args []string) error {
 		return err
 	}
 
+	// Hash and sign every check before storing any, so a failure partway
+	// leaves nothing behind.
+	type signed struct {
+		key  store.Key
+		env  *attest.Envelope
+		hres *hasher.InputHashResult
+	}
+	var all []signed
 	for _, c := range checks {
 		hres, err := hasher.ComputeInputHash(ctx, hasher.InputHashOptions{
 			RepoDir:     *repoDir,
@@ -115,12 +129,14 @@ func cmdAttest(ctx context.Context, args []string) error {
 		if err != nil {
 			return fmt.Errorf("sign attestation for %s: %w", c, err)
 		}
-		key := store.Key{Repo: repoSlug, Check: c, InputHash: hres.InputHash}
-		if err := st.Put(ctx, key, env); err != nil {
-			return fmt.Errorf("store attestation for %s: %w", c, err)
+		all = append(all, signed{key: store.Key{Repo: repoSlug, Check: c, InputHash: hres.InputHash}, env: env, hres: hres})
+	}
+	for _, s := range all {
+		if err := st.Put(ctx, s.key, s.env); err != nil {
+			return fmt.Errorf("store attestation for %s: %w", s.key.Check, err)
 		}
 		fmt.Printf("  [ATTEST] %-16s commit=%s input=%s tag=%s signer=%s\n",
-			c, short(hres.CommitSHA), short(hres.InputHash), store.TagForKey(key), *principal)
+			s.key.Check, short(s.hres.CommitSHA), short(s.hres.InputHash), store.TagForKey(s.key), *principal)
 	}
 	return nil
 }

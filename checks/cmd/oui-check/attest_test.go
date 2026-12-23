@@ -131,6 +131,35 @@ func TestAttestRequiresPinnedImageDigest(t *testing.T) {
 	}
 }
 
+func TestAttestRejectsBadArguments(t *testing.T) {
+	f := newAttestFixture(t)
+	cases := map[string]func([]string) []string{
+		"empty checks":        func(a []string) []string { return replaceArg(a, "--checks", "") },
+		"missing signing key": func(a []string) []string { return replaceArg(a, "--signing-key", "") },
+		"unknown check":       func(a []string) []string { return replaceArg(a, "--checks", "shellcheck,go-tset") },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			if err := cmdAttest(context.Background(), mutate(f.attestArgs())); err == nil {
+				t.Fatal("want error, got nil")
+			}
+			if err := f.verify(); err == nil {
+				t.Fatal("an attestation was stored despite the error")
+			}
+		})
+	}
+}
+
+func replaceArg(args []string, flagName, value string) []string {
+	out := append([]string(nil), args...)
+	for i := 0; i+1 < len(out); i++ {
+		if out[i] == flagName {
+			out[i+1] = value
+		}
+	}
+	return out
+}
+
 // Checks run repo code that can write to the working tree. The attestation
 // must cover the committed tree, so edits after the commit change nothing.
 func TestAttestHashesCommittedTreeNotWorkingFiles(t *testing.T) {
