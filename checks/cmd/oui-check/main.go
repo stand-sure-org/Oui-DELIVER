@@ -40,6 +40,8 @@ func main() {
 		err = cmdRun(ctx, os.Args[2:])
 	case "verify":
 		err = cmdVerify(ctx, os.Args[2:])
+	case "attest":
+		err = cmdAttest(ctx, os.Args[2:])
 	case "exec":
 		err = cmdExec(ctx, os.Args[2:])
 	case "keygen":
@@ -74,6 +76,7 @@ Commands:
   hash     Compute deterministic per-check input hashes and change categories from git
   run      Run containerized checks on a detached git worktree with attestation caching
   verify   Verify a signed attestation in a local or GHCR OCI store (CI short-circuit gate)
+  attest   Sign and store attestations for checks that already passed elsewhere (no container runtime)
   exec     Execute a check directly (entrypoint inside oui-checks-* container images)
   keygen   Generate an Ed25519 signing keypair and allowed_signers entry
   doctor   Inspect local runtimes (OrbStack/Docker, Apple container, Podman), oras, and gh auth
