@@ -27,6 +27,7 @@ FROM ghcr.io/oras-project/oras:v1.2.3 AS oras-bin
 # Lightweight target: gitleaks + shellcheck + oui-check + oras + openssh-client
 FROM alpine:3.21 AS lite
 RUN apk add --no-cache git openssh-client bash ca-certificates \
+    && git config --system --add safe.directory '*' \
     && mkdir -p /etc/oui-check
 COPY --from=oui-builder /out/oui-check /usr/local/bin/oui-check
 COPY --from=gitleaks-bin /usr/bin/gitleaks /usr/local/bin/gitleaks
