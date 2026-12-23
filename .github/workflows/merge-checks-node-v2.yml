@@ -48,6 +48,16 @@ on:
         description: "Node version file to read (e.g. '.nvmrc'). Empty uses lts/*."
         type: string
         default: ""
+      runs_on:
+        description: "Runner label for the toolchain jobs (vulnerabilities, outdated). detect, verify-attestations, sast and secrets always stay on ubuntu-latest. Self-hosted labels must only serve private repos."
+        required: false
+        type: string
+        default: "ubuntu-latest"
+      job_container:
+        description: "Optional job container image for the toolchain jobs, e.g. ghcr.io/stand-sure-org/oui-checks-node:latest. Required on ARC runners in kubernetes container mode. Must be glibc-based (not oui-checks-generic-lite). Empty runs on the runner host. Do not combine with use_container_checks, which needs docker."
+        required: false
+        type: string
+        default: ""
       use_container_checks:
         required: false
         description: "Opt-in: run audit and outdated in the Oui-DELIVER Node check image, and skip checks with a valid signed GHCR attestation for unchanged inputs (caller grants contents: read, packages: read). The image's Node version is used, not node_version_file."
@@ -222,7 +232,8 @@ jobs:
   vulnerabilities:
     needs: [detect, verify-attestations]
     if: ${{ !cancelled() && (needs.detect.outputs.deps_changed == 'true' || needs.detect.result != 'success') && (!inputs.use_container_checks || needs.verify-attestations.outputs.cached_node_audit != 'true') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs_on }}
+    container: ${{ inputs.job_container }}
     timeout-minutes: 5
     env:
       # Lets a caller's .npmrc authenticate to private registries such as GitHub
@@ -340,7 +351,8 @@ jobs:
   outdated:
     needs: [detect, verify-attestations]
     if: ${{ !cancelled() && (needs.detect.outputs.deps_changed == 'true' || needs.detect.result != 'success') && (!inputs.use_container_checks || needs.verify-attestations.outputs.cached_node_outdated != 'true') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs_on }}
+    container: ${{ inputs.job_container }}
     timeout-minutes: 5
     env:
       # Lets a caller's .npmrc authenticate to private registries such as GitHub

@@ -24,6 +24,16 @@ on:
         description: "Working directory for Go commands (default: repo root)"
         type: string
         default: "."
+      runs_on:
+        description: "Runner label for the toolchain jobs (build-and-test, lint, vulnerabilities). detect, verify-attestations, sast and secrets always stay on ubuntu-latest. Self-hosted labels must only serve private repos."
+        required: false
+        type: string
+        default: "ubuntu-latest"
+      job_container:
+        description: "Optional job container image for the toolchain jobs, e.g. ghcr.io/stand-sure-org/oui-checks-go:latest. Required on ARC runners in kubernetes container mode. Must be glibc-based (not oui-checks-generic-lite). Empty runs on the runner host. Do not combine with use_container_checks, which needs docker."
+        required: false
+        type: string
+        default: ""
       use_container_checks:
         required: false
         description: "Opt-in: run checks via Oui-DELIVER Go check image and verify signed GHCR attestations to short-circuit unchanged inputs (requires caller permissions: contents: read, packages: read)"
@@ -205,7 +215,8 @@ jobs:
     needs: [detect, verify-attestations]
     if: ${{ !cancelled() && needs.detect.outputs.docs_only != 'true' && (!inputs.use_container_checks || needs.verify-attestations.outputs.cached_go_test != 'true') }}
     name: Build and Test (Go ${{ inputs.go_version }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs_on }}
+    container: ${{ inputs.job_container }}
     timeout-minutes: 10
     defaults:
       run:
@@ -270,7 +281,8 @@ jobs:
     needs: [detect, verify-attestations]
     if: ${{ !cancelled() && needs.detect.outputs.docs_only != 'true' && (!inputs.use_container_checks || needs.verify-attestations.outputs.cached_go_lint != 'true') }}
     name: Lint (golangci-lint)
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs_on }}
+    container: ${{ inputs.job_container }}
     timeout-minutes: 10
     defaults:
       run:
@@ -315,7 +327,8 @@ jobs:
   vulnerabilities:
     needs: [detect, verify-attestations]
     if: ${{ !cancelled() && (needs.detect.outputs.deps_changed == 'true' || needs.detect.result != 'success') && (!inputs.use_container_checks || needs.verify-attestations.outputs.cached_govulncheck != 'true') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs_on }}
+    container: ${{ inputs.job_container }}
     timeout-minutes: 5
     defaults:
       run:
