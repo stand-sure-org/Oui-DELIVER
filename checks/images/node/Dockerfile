@@ -23,8 +23,9 @@ FROM oven/bun:1-slim AS bun-bin
 
 FROM node:22-bookworm-slim AS node-checks
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      git openssh-client ca-certificates \
+      git openssh-client ca-certificates libatomic1 \
     && rm -rf /var/lib/apt/lists/* \
+    && git config --system --add safe.directory '*' \
     && npm install -g audit-ci@8.0.0 npm-check-updates@23.1.1 \
     && npm cache clean --force \
     && mkdir -p /cache/npm /cache/bun /cache/node-work
