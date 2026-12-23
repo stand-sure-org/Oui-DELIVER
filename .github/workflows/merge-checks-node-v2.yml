@@ -234,6 +234,10 @@ jobs:
     if: ${{ !cancelled() && (needs.detect.outputs.deps_changed == 'true' || needs.detect.result != 'success') && (!inputs.use_container_checks || needs.verify-attestations.outputs.cached_node_audit != 'true') }}
     runs-on: ${{ inputs.runs_on }}
     container: ${{ inputs.job_container }}
+    defaults:
+      run:
+        # Job containers default to sh; the steps use bash options.
+        shell: bash
     timeout-minutes: 5
     env:
       # Lets a caller's .npmrc authenticate to private registries such as GitHub
@@ -353,6 +357,10 @@ jobs:
     if: ${{ !cancelled() && (needs.detect.outputs.deps_changed == 'true' || needs.detect.result != 'success') && (!inputs.use_container_checks || needs.verify-attestations.outputs.cached_node_outdated != 'true') }}
     runs-on: ${{ inputs.runs_on }}
     container: ${{ inputs.job_container }}
+    defaults:
+      run:
+        # Job containers default to sh; the steps use bash options.
+        shell: bash
     timeout-minutes: 5
     env:
       # Lets a caller's .npmrc authenticate to private registries such as GitHub
