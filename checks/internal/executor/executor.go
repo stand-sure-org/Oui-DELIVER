@@ -208,7 +208,14 @@ func runGoTest(ctx context.Context, opts Options) error {
 	if err := runStreaming(ctx, dir, nil, opts.Stdout, opts.Stderr, "go", "mod", "verify"); err != nil {
 		return err
 	}
-	if err := runStreaming(ctx, dir, nil, opts.Stdout, opts.Stderr, "go", "build", "./..."); err != nil {
+	// Build into a temp dir: the work dir may be read-only, and a lone main
+	// package would otherwise get its binary written next to the sources.
+	binDir, err := os.MkdirTemp("", "oui-go-build-")
+	if err != nil {
+		return fmt.Errorf("go build temp dir: %w", err)
+	}
+	defer os.RemoveAll(binDir)
+	if err := runStreaming(ctx, dir, nil, opts.Stdout, opts.Stderr, "go", "build", "-o", binDir+string(os.PathSeparator), "./..."); err != nil {
 		return err
 	}
 	if err := runStreaming(ctx, dir, nil, opts.Stdout, opts.Stderr, "go", "vet", "./..."); err != nil {
