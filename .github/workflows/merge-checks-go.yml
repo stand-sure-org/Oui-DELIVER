@@ -122,6 +122,8 @@ jobs:
           VERIFIER_IMAGE: ${{ inputs.verifier_image }}
           ATTEST_STORE: ${{ inputs.attestation_store }}
           ALLOWED_SIGNERS_PATH: ${{ inputs.allowed_signers_path }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          IS_DEFAULT_BRANCH: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
           SUBDIR: ${{ inputs.working_directory }}
           REF_TYPE: ${{ github.ref_type }}
         run: |
@@ -145,9 +147,23 @@ jobs:
           fi
           echo "image_digest=${IMG_DIGEST}" >> "$GITHUB_OUTPUT"
 
-          SIGNERS="$ALLOWED_SIGNERS_PATH"
-          if [[ -z "$SIGNERS" || ! -f "$SIGNERS" ]]; then
-            SIGNERS="/tmp/default_allowed_signers"
+          # Never trust a signer list from the PR head: a PR could add its own key.
+          # Read the caller's list from the PR base commit, or from HEAD only on
+          # the default branch; otherwise use the list bundled in the verifier.
+          SIGNERS="/tmp/default_allowed_signers"
+          if [[ -n "$ALLOWED_SIGNERS_PATH" ]]; then
+            TRUSTED_SHA=""
+            if [[ -n "$BASE_SHA" ]]; then
+              git fetch --no-tags --depth=1 origin "$BASE_SHA" >/dev/null 2>&1 || true
+              TRUSTED_SHA="$BASE_SHA"
+            elif [[ "$IS_DEFAULT_BRANCH" == "true" ]]; then
+              TRUSTED_SHA="$(git rev-parse HEAD)"
+            fi
+            if [[ -n "$TRUSTED_SHA" ]] && git show "${TRUSTED_SHA}:${ALLOWED_SIGNERS_PATH#./}" > /tmp/caller_allowed_signers 2>/dev/null; then
+              SIGNERS="/tmp/caller_allowed_signers"
+            else
+              echo "::warning::allowed_signers_path not readable at a trusted commit; using the bundled signer list."
+            fi
           fi
           if [[ ! -f "$SIGNERS" ]] || ! grep -qEv '^\s*(#|$)' "$SIGNERS"; then
             echo "No active entries in allowed_signers; skipping cache lookup."
