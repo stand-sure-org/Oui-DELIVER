@@ -39,13 +39,13 @@ func cmdAttest(ctx context.Context, args []string) error {
 	checksCSV := fs.String("checks", "", "Comma-separated checks that passed (required)")
 	imageDigest := fs.String("image-digest", "", "Digest of the check image the checks ran in, sha256:<64 hex> (required)")
 	storeURI := fs.String("store", "", "Attestation store URI (oci://... or file://...)")
-	signingKey := fs.String("signing-key", os.Getenv("OUI_CHECK_SIGNING_KEY"), "Path to OpenSSH private key (required)")
+	signingKey := fs.String("signing-key", os.Getenv("OUI_CHECK_SIGNING_KEY"), "Path to OpenSSH private key (required; defaults to $OUI_CHECK_SIGNING_KEY)")
 	principal := fs.String("principal", defaultPrincipal(), "Signer principal name")
 	runner := fs.String("runner", "", "Runner description recorded in the payload (defaults to <principal>/attest)")
 	durationMS := fs.Int64("duration-ms", 0, "Optional duration of the checks, recorded in the payload")
-	shellcheckSev := fs.String("shellcheck-severity", "warning", "ShellCheck severity level (must match the run)")
-	gitleaksDepth := fs.Int("gitleaks-depth", 10, "GitLeaks commit depth (must match the run)")
-	semgrepCfg := fs.String("semgrep-config", "auto", "Semgrep config (must match the run)")
+	shellcheckSev := fs.String("shellcheck-severity", defaultShellcheckSeverity, "ShellCheck severity level (must match the run)")
+	gitleaksDepth := fs.Int("gitleaks-depth", defaultGitleaksDepth, "GitLeaks commit depth (must match the run)")
+	semgrepCfg := fs.String("semgrep-config", defaultSemgrepConfig, "Semgrep config (must match the run)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
