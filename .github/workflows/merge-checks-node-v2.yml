@@ -178,6 +178,8 @@ jobs:
           docker cp "${CID}:/etc/oui-check/allowed_signers" /tmp/default_allowed_signers 2>/dev/null || true
           docker rm "$CID" >/dev/null
           chmod +x /tmp/oui-check /tmp/oras
+          # oui-check verify shells out to `oras` for oci:// stores and looks it up on PATH.
+          export PATH="/tmp:${PATH}"
 
           # Resolve the check image digest remotely, without pulling it.
           if [[ "$CHECK_IMAGE" == *@sha256:* ]]; then
