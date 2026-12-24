@@ -92,9 +92,7 @@ func cmdHash(ctx context.Context, args []string) error {
 	subdir := fs.String("subdir", ".", "Optional subdirectory within repo for monorepo/nested checks")
 	checksCSV := fs.String("checks", "shellcheck,gitleaks,semgrep", "Comma-separated checks to hash")
 	imageDigest := fs.String("image-digest", "", "Pinned check image digest (e.g. sha256:...)")
-	shellcheckSev := fs.String("shellcheck-severity", defaultShellcheckSeverity, "ShellCheck severity level")
-	gitleaksDepth := fs.Int("gitleaks-depth", defaultGitleaksDepth, "GitLeaks commit depth")
-	semgrepCfg := fs.String("semgrep-config", defaultSemgrepConfig, "Semgrep config")
+	opts := registerCheckOptions(fs)
 	githubOutput := fs.Bool("github-output", false, "Emit key=value lines suitable for GITHUB_OUTPUT")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -103,13 +101,14 @@ func cmdHash(ctx context.Context, args []string) error {
 	checks := splitCSV(*checksCSV)
 	results := make(map[string]*hasher.InputHashResult, len(checks))
 	for _, c := range checks {
-		cfg := checkConfig(c, *subdir, *shellcheckSev, *gitleaksDepth, *semgrepCfg)
+		cfg := checkConfig(c, *subdir, *opts)
 		res, err := hasher.ComputeInputHash(ctx, hasher.InputHashOptions{
 			RepoDir:     *repoDir,
 			Ref:         *ref,
 			Check:       c,
 			ImageDigest: *imageDigest,
 			Config:      cfg,
+			ExtraPaths:  extraPaths(c, *opts),
 		})
 		if err != nil {
 			return err
@@ -170,16 +169,7 @@ func cmdRun(ctx context.Context, args []string) error {
 	force := fs.Bool("force", false, "Bypass attestation cache and always execute checks")
 	refType := fs.String("ref-type", os.Getenv("GITHUB_REF_TYPE"), "Git ref type (branch or tag; tag disables short-circuiting)")
 	requireSLSA := fs.Bool("require-slsa", false, "Enforce SLSA mode (forbids short-circuiting from cached attestations)")
-	shellcheckSev := fs.String("shellcheck-severity", defaultShellcheckSeverity, "ShellCheck severity level")
-	gitleaksDepth := fs.Int("gitleaks-depth", defaultGitleaksDepth, "GitLeaks commit depth")
-	semgrepCfg := fs.String("semgrep-config", defaultSemgrepConfig, "Semgrep config")
-	goTestFlags := fs.String("go-test-flags", "-race -count=1", "Flags passed to go test")
-	auditLevel := fs.String("audit-level", "moderate", "Node audit severity threshold (moderate, high, critical)")
-	auditCfg := fs.String("audit-config", "", "Optional path to audit-ci.jsonc")
-	outdatedTarget := fs.String("outdated-target", "latest", "Node outdated target (latest, minor, patch)")
-	ignoredOutdated := fs.String("ignored-outdated", "", "Comma-separated package names to ignore in outdated check")
-	useBun := fs.Bool("use-bun", false, "Use bun audit instead of audit-ci")
-	allowedLicenses := fs.String("allowed-licenses", "", "Regex of allowed Python licenses")
+	opts := registerCheckOptions(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -217,13 +207,14 @@ func cmdRun(ctx context.Context, args []string) error {
 	var toRun []*checkPlan
 
 	for _, c := range checks {
-		cfg := checkConfig(c, *subdir, *shellcheckSev, *gitleaksDepth, *semgrepCfg)
+		cfg := checkConfig(c, *subdir, *opts)
 		hres, err := hasher.ComputeInputHash(ctx, hasher.InputHashOptions{
 			RepoDir:     *repoDir,
 			Ref:         *ref,
 			Check:       c,
 			ImageDigest: imageDigest,
 			Config:      cfg,
+			ExtraPaths:  extraPaths(c, *opts),
 		})
 		if err != nil {
 			return err
@@ -295,7 +286,7 @@ func cmdRun(ctx context.Context, args []string) error {
 	for _, p := range toRun {
 		fmt.Printf("  [RUN]    %-16s input=%s  worktree=%s\n", p.name, short(p.hashRes.InputHash), wt.Path)
 		start := time.Now()
-		cmdArgs := buildExecCommand(p.name, wt.Path, *subdir, wt.GitCommonDir, *shellcheckSev, *gitleaksDepth, *semgrepCfg, *goTestFlags, *auditLevel, *auditCfg, *outdatedTarget, *ignoredOutdated, *useBun, *allowedLicenses)
+		cmdArgs := buildExecCommand(p.name, wt.Path, *subdir, wt.GitCommonDir, *opts)
 		runErr := runtime.Run(ctx, rtKind, runtime.RunSpec{
 			Image:        *image,
 			WorktreeDir:  wt.Path,
@@ -361,9 +352,7 @@ func cmdVerify(ctx context.Context, args []string) error {
 	maxAge := fs.Duration("max-age", 0, "Maximum attestation age (defaults to check policy: 24h for vuln/outdated, 0 otherwise)")
 	refType := fs.String("ref-type", os.Getenv("GITHUB_REF_TYPE"), "Git ref type (branch or tag; tag always refuses short-circuit)")
 	requireSLSA := fs.Bool("require-slsa", false, "Enforce SLSA release boundary (always refuses short-circuit)")
-	shellcheckSev := fs.String("shellcheck-severity", defaultShellcheckSeverity, "ShellCheck severity level")
-	gitleaksDepth := fs.Int("gitleaks-depth", defaultGitleaksDepth, "GitLeaks commit depth")
-	semgrepCfg := fs.String("semgrep-config", defaultSemgrepConfig, "Semgrep config")
+	opts := registerCheckOptions(fs)
 	githubOutput := fs.Bool("github-output", false, "Emit cached=true|false lines for GITHUB_OUTPUT")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -386,13 +375,14 @@ func cmdVerify(ctx context.Context, args []string) error {
 		repoSlug = worktree.DetectRepoSlug(ctx, *repoDir)
 	}
 
-	cfg := checkConfig(*check, *subdir, *shellcheckSev, *gitleaksDepth, *semgrepCfg)
+	cfg := checkConfig(*check, *subdir, *opts)
 	hres, err := hasher.ComputeInputHash(ctx, hasher.InputHashOptions{
 		RepoDir:     *repoDir,
 		Ref:         *ref,
 		Check:       *check,
 		ImageDigest: *imageDigest,
 		Config:      cfg,
+		ExtraPaths:  extraPaths(*check, *opts),
 	})
 	if err != nil {
 		return err
@@ -457,17 +447,7 @@ func cmdExec(ctx context.Context, args []string) error {
 	workDir := fs.String("workdir", ".", "Repository working directory")
 	subdir := fs.String("subdir", ".", "Subdirectory within repository")
 	gitCommonDir := fs.String("git-common-dir", "", "Shared .git common directory (for detached worktrees)")
-	shellcheckSev := fs.String("shellcheck-severity", defaultShellcheckSeverity, "ShellCheck severity level")
-	gitleaksDepth := fs.Int("gitleaks-depth", defaultGitleaksDepth, "GitLeaks commit depth")
-	semgrepCfg := fs.String("semgrep-config", defaultSemgrepConfig, "Semgrep config")
-	goTestFlags := fs.String("go-test-flags", "-race -count=1", "Flags passed to go test")
-	auditLevel := fs.String("audit-level", "moderate", "Node audit severity threshold")
-	auditCfg := fs.String("audit-config", "", "Path to audit-ci.jsonc")
-	outdatedTarget := fs.String("outdated-target", "latest", "Node outdated target")
-	ignoredOutdated := fs.String("ignored-outdated", "", "Ignored outdated packages")
-	outdatedCooldown := fs.Int("outdated-cooldown-days", 0, "Grace period in days before a newer release counts as outdated (0 = off)")
-	useBun := fs.Bool("use-bun", false, "Use bun audit")
-	allowedLicenses := fs.String("allowed-licenses", "", "Allowed Python licenses regex")
+	opts := registerCheckOptions(fs)
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -475,17 +455,17 @@ func cmdExec(ctx context.Context, args []string) error {
 		WorkDir:              *workDir,
 		SubDir:               *subdir,
 		GitCommonDir:         *gitCommonDir,
-		ShellcheckSeverity:   *shellcheckSev,
-		GitleaksDepth:        *gitleaksDepth,
-		SemgrepConfig:        *semgrepCfg,
-		GoTestFlags:          *goTestFlags,
-		AuditLevel:           *auditLevel,
-		AuditConfigPath:      *auditCfg,
-		OutdatedTarget:       *outdatedTarget,
-		IgnoredOutdated:      *ignoredOutdated,
-		OutdatedCooldownDays: *outdatedCooldown,
-		UseBun:               *useBun,
-		AllowedLicenses:      *allowedLicenses,
+		ShellcheckSeverity:   opts.ShellcheckSeverity,
+		GitleaksDepth:        opts.GitleaksDepth,
+		SemgrepConfig:        opts.SemgrepConfig,
+		GoTestFlags:          opts.GoTestFlags,
+		AuditLevel:           opts.AuditLevel,
+		AuditConfigPath:      opts.AuditConfig,
+		OutdatedTarget:       opts.OutdatedTarget,
+		IgnoredOutdated:      opts.IgnoredOutdated,
+		OutdatedCooldownDays: opts.OutdatedCooldownDays,
+		UseBun:               opts.UseBun,
+		AllowedLicenses:      opts.AllowedLicenses,
 		Stdout:               os.Stdout,
 		Stderr:               os.Stderr,
 	})
@@ -545,29 +525,30 @@ func cmdDoctor(ctx context.Context, _ []string) error {
 	return nil
 }
 
-func buildExecCommand(check, workDir, subdir, gitCommonDir, shellcheckSev string, gitleaksDepth int, semgrepCfg, goTestFlags, auditLevel, auditCfg, outdatedTarget, ignoredOutdated string, useBun bool, allowedLicenses string) []string {
+func buildExecCommand(check, workDir, subdir, gitCommonDir string, o checkOptions) []string {
 	cmd := []string{
 		"exec", check,
 		"--workdir", workDir,
 		"--subdir", subdir,
-		"--shellcheck-severity", shellcheckSev,
-		"--gitleaks-depth", fmt.Sprintf("%d", gitleaksDepth),
-		"--semgrep-config", semgrepCfg,
-		"--go-test-flags", goTestFlags,
-		"--audit-level", auditLevel,
-		"--outdated-target", outdatedTarget,
+		"--shellcheck-severity", o.ShellcheckSeverity,
+		"--gitleaks-depth", fmt.Sprintf("%d", o.GitleaksDepth),
+		"--semgrep-config", o.SemgrepConfig,
+		"--go-test-flags", o.GoTestFlags,
+		"--audit-level", o.AuditLevel,
+		"--outdated-target", o.OutdatedTarget,
+		"--outdated-cooldown-days", fmt.Sprintf("%d", o.OutdatedCooldownDays),
 	}
-	if auditCfg != "" {
-		cmd = append(cmd, "--audit-config", auditCfg)
+	if o.AuditConfig != "" {
+		cmd = append(cmd, "--audit-config", o.AuditConfig)
 	}
-	if ignoredOutdated != "" {
-		cmd = append(cmd, "--ignored-outdated", ignoredOutdated)
+	if o.IgnoredOutdated != "" {
+		cmd = append(cmd, "--ignored-outdated", o.IgnoredOutdated)
 	}
-	if useBun {
+	if o.UseBun {
 		cmd = append(cmd, "--use-bun")
 	}
-	if allowedLicenses != "" {
-		cmd = append(cmd, "--allowed-licenses", allowedLicenses)
+	if o.AllowedLicenses != "" {
+		cmd = append(cmd, "--allowed-licenses", o.AllowedLicenses)
 	}
 	if gitCommonDir != "" {
 		cmd = append(cmd, "--git-common-dir", gitCommonDir)
@@ -610,25 +591,6 @@ func defaultCacheVolumes(check string) []runtime.CacheMount {
 	default:
 		return nil
 	}
-}
-
-func checkConfig(check, subdir, shellcheckSev string, gitleaksDepth int, semgrepCfg string) map[string]string {
-	cfg := map[string]string{}
-	if subdir != "" && subdir != "." {
-		cfg["subdir"] = subdir
-	}
-	switch check {
-	case hasher.CheckShellcheck:
-		cfg["severity"] = shellcheckSev
-	case hasher.CheckGitleaks:
-		cfg["depth"] = fmt.Sprintf("%d", gitleaksDepth)
-	case hasher.CheckSemgrep:
-		cfg["config"] = semgrepCfg
-	}
-	if len(cfg) == 0 {
-		return nil
-	}
-	return cfg
 }
 
 func splitCSV(s string) []string {

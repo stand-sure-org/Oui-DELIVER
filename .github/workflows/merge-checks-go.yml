@@ -131,6 +131,8 @@ jobs:
           IS_DEFAULT_BRANCH: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
           SUBDIR: ${{ inputs.working_directory }}
           REF_TYPE: ${{ github.ref_type }}
+          # Hashed into go-test's input, so it must match the signer's run.
+          GO_TEST_FLAGS: ${{ inputs.test_flags }}
         run: |
           set -euo pipefail
           # Pull only the lightweight verifier image (~50MB compressed) so cache
@@ -185,6 +187,7 @@ jobs:
               --ref HEAD \
               --subdir "$SUBDIR" \
               --check "$chk" \
+              --go-test-flags "$GO_TEST_FLAGS" \
               --image-digest "$IMG_DIGEST" \
               --store "$ATTEST_STORE" \
               --allowed-signers "$SIGNERS" \

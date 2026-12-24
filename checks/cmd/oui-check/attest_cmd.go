@@ -43,9 +43,7 @@ func cmdAttest(ctx context.Context, args []string) error {
 	principal := fs.String("principal", defaultPrincipal(), "Signer principal name")
 	runner := fs.String("runner", "", "Runner description recorded in the payload (defaults to <principal>/attest)")
 	durationMS := fs.Int64("duration-ms", 0, "Optional duration of the checks, recorded in the payload")
-	shellcheckSev := fs.String("shellcheck-severity", defaultShellcheckSeverity, "ShellCheck severity level (must match the run)")
-	gitleaksDepth := fs.Int("gitleaks-depth", defaultGitleaksDepth, "GitLeaks commit depth (must match the run)")
-	semgrepCfg := fs.String("semgrep-config", defaultSemgrepConfig, "Semgrep config (must match the run)")
+	opts := registerCheckOptions(fs) // must match the run being attested
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -106,7 +104,8 @@ func cmdAttest(ctx context.Context, args []string) error {
 			Ref:         want,
 			Check:       c,
 			ImageDigest: *imageDigest,
-			Config:      checkConfig(c, *subdir, *shellcheckSev, *gitleaksDepth, *semgrepCfg),
+			Config:      checkConfig(c, *subdir, *opts),
+			ExtraPaths:  extraPaths(c, *opts),
 		})
 		if err != nil {
 			return err
