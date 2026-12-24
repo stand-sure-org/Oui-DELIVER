@@ -237,7 +237,8 @@ func isRelevantForCheck(check, p string) bool {
 		}
 		return strings.Contains(base, "ignored-packages") || base == ".ncurc.json" || base == ".ncurc.cjs"
 	case CheckGoTest, CheckGoLint, CheckGoFmt:
-		return strings.HasSuffix(p, ".go") || base == "go.mod" || base == "go.sum" || strings.HasPrefix(base, ".golangci")
+		return strings.HasSuffix(p, ".go") || base == "go.mod" || base == "go.sum" ||
+			base == "go.work" || base == "go.work.sum" || strings.HasPrefix(base, ".golangci")
 	case CheckBuildAndTest, CheckLint:
 		return !isDocFile(p)
 	default:
@@ -373,9 +374,14 @@ func ComputeInputHash(ctx context.Context, opts InputHashOptions) (*InputHashRes
 		fmt.Fprintf(h, "commit=%s\n", commitSHA)
 	}
 
+	var pkgDirs map[string]bool
+	if opts.Check == CheckGoTest {
+		pkgDirs = goPackageDirs(entries)
+	}
+
 	matched := 0
 	for _, e := range entries {
-		if !isRelevantForCheck(opts.Check, e.Path) {
+		if !isRelevantForCheck(opts.Check, e.Path) && !underGoPackageDir(pkgDirs, e.Path) {
 			continue
 		}
 		fmt.Fprintf(h, "blob %s %s %s\n", e.Mode, e.OID, e.Path)
@@ -441,4 +447,33 @@ func CleanRepoPath(p string) string {
 		return ""
 	}
 	return p
+}
+
+// goPackageDirs returns every directory that directly holds a .go file.
+func goPackageDirs(entries []TreeEntry) map[string]bool {
+	dirs := map[string]bool{}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Path, ".go") {
+			dirs[path.Dir(e.Path)] = true
+		}
+	}
+	return dirs
+}
+
+// underGoPackageDir reports whether p lies in or below a Go package
+// directory. go test can read any such file: testdata fixtures, and
+// //go:embed patterns, which may only name files in the package directory
+// or below it. Files a test reaches through ".." are not covered.
+func underGoPackageDir(dirs map[string]bool, p string) bool {
+	if len(dirs) == 0 {
+		return false
+	}
+	for d := path.Dir(p); ; d = path.Dir(d) {
+		if dirs[d] {
+			return true
+		}
+		if d == "." || d == "/" {
+			return false
+		}
+	}
 }
