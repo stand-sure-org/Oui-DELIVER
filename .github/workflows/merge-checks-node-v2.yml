@@ -274,8 +274,9 @@ jobs:
     # With the attestation cache, a miss decides: the input hash covers the
     # dependency files and every option, so a PR that only tightens an
     # input still runs. Without it, deps or config (.github, workflow
-    # inputs) changes decide.
-    if: ${{ !cancelled() && (((inputs.use_container_checks || inputs.use_attestation_cache) && needs.verify-attestations.outputs.cached_node_audit != 'true') || (!(inputs.use_container_checks || inputs.use_attestation_cache) && (needs.detect.outputs.deps_changed == 'true' || needs.detect.outputs.config_changed == 'true' || needs.detect.result != 'success'))) }}
+    # inputs) changes decide. Docs-only PRs skip: verify-attestations does
+    # not run for them, so its empty output would read as a miss.
+    if: ${{ !cancelled() && needs.detect.outputs.docs_only != 'true' && (((inputs.use_container_checks || inputs.use_attestation_cache) && needs.verify-attestations.outputs.cached_node_audit != 'true') || (!(inputs.use_container_checks || inputs.use_attestation_cache) && (needs.detect.outputs.deps_changed == 'true' || needs.detect.outputs.config_changed == 'true' || needs.detect.result != 'success'))) }}
     runs-on: ${{ inputs.runs_on }}
     container: ${{ inputs.job_container }}
     defaults:
@@ -401,8 +402,9 @@ jobs:
     # With the attestation cache, a miss decides: the input hash covers the
     # dependency files and every option, so a PR that only tightens an
     # input still runs. Without it, deps or config (.github, workflow
-    # inputs) changes decide.
-    if: ${{ !cancelled() && (((inputs.use_container_checks || inputs.use_attestation_cache) && needs.verify-attestations.outputs.cached_node_outdated != 'true') || (!(inputs.use_container_checks || inputs.use_attestation_cache) && (needs.detect.outputs.deps_changed == 'true' || needs.detect.outputs.config_changed == 'true' || needs.detect.result != 'success'))) }}
+    # inputs) changes decide. Docs-only PRs skip: verify-attestations does
+    # not run for them, so its empty output would read as a miss.
+    if: ${{ !cancelled() && needs.detect.outputs.docs_only != 'true' && (((inputs.use_container_checks || inputs.use_attestation_cache) && needs.verify-attestations.outputs.cached_node_outdated != 'true') || (!(inputs.use_container_checks || inputs.use_attestation_cache) && (needs.detect.outputs.deps_changed == 'true' || needs.detect.outputs.config_changed == 'true' || needs.detect.result != 'success'))) }}
     runs-on: ${{ inputs.runs_on }}
     container: ${{ inputs.job_container }}
     defaults:
