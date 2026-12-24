@@ -15,7 +15,7 @@ on:
       # New v2 parameters
       ignored_outdated_packages:
         required: false
-        description: "Comma-separated list of packages to ignore in outdated check (e.g., '@types/node@20.*,vitest@3.*')"
+        description: "Comma-separated package names to ignore in the outdated check, passed to ncu --reject (e.g., 'typescript,@mcpfusion/core'). Use bare names: ncu ignores version suffixes such as typescript@7.*. Part of the attestation input hash."
         type: string
         default: ""
       outdated_target:
