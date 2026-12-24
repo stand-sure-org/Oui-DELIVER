@@ -58,6 +58,11 @@ on:
         required: false
         type: string
         default: ""
+      use_container_toolchain:
+        description: "Opt-in fast path: when job_container is set, use the toolchain baked into it instead of setup-node / setup-bun. The image's Node and Bun versions win over node_version_file. Ignored when job_container is empty."
+        required: false
+        type: boolean
+        default: false
       use_attestation_cache:
         required: false
         description: "Skip checks that have a valid signed attestation for unchanged inputs, without switching the checks to docker run (use_container_checks). Lets toolchain jobs run on runs_on/job_container on a cache miss. Attestations must be signed with check_image's digest; pin check_image to the digest the signer used."
@@ -287,7 +292,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
       - name: Setup Node
-        if: ${{ !inputs.use_container_checks && !inputs.use_bun }}
+        if: ${{ !inputs.use_container_checks && !inputs.use_bun && !(inputs.use_container_toolchain && inputs.job_container != '') }}
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           # setup-node prefers node-version over node-version-file, so leave it
@@ -296,7 +301,7 @@ jobs:
           node-version-file: ${{ inputs.node_version_file }}
 
       - name: Setup Bun
-        if: ${{ !inputs.use_container_checks && inputs.use_bun }}
+        if: ${{ !inputs.use_container_checks && inputs.use_bun && !(inputs.use_container_toolchain && inputs.job_container != '') }}
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
@@ -414,7 +419,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
       - name: Setup Node
-        if: ${{ !inputs.use_container_checks && !inputs.use_bun }}
+        if: ${{ !inputs.use_container_checks && !inputs.use_bun && !(inputs.use_container_toolchain && inputs.job_container != '') }}
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           # setup-node prefers node-version over node-version-file, so leave it
@@ -423,7 +428,7 @@ jobs:
           node-version-file: ${{ inputs.node_version_file }}
 
       - name: Setup Bun
-        if: ${{ !inputs.use_container_checks && inputs.use_bun }}
+        if: ${{ !inputs.use_container_checks && inputs.use_bun && !(inputs.use_container_toolchain && inputs.job_container != '') }}
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
