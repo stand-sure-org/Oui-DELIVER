@@ -159,6 +159,14 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           IS_DEFAULT_BRANCH: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
           REF_TYPE: ${{ github.ref_type }}
+          # Hashed into node-audit and node-outdated inputs, so they must match
+          # the signer's run.
+          AUDIT_LEVEL: ${{ inputs.audit_level }}
+          AUDIT_CONFIG_PATH: ${{ inputs.audit_config_path }}
+          USE_BUN: ${{ inputs.use_bun }}
+          OUTDATED_TARGET: ${{ inputs.outdated_target }}
+          IGNORED_OUTDATED_PACKAGES: ${{ inputs.ignored_outdated_packages }}
+          OUTDATED_COOLDOWN_DAYS: ${{ inputs.outdated_cooldown_days }}
         run: |
           set -euo pipefail
           # Pull only the lightweight verifier image, so cache hits never
@@ -210,6 +218,12 @@ jobs:
               --repo . \
               --ref HEAD \
               --check "$chk" \
+              --audit-level "$AUDIT_LEVEL" \
+              --audit-config "$AUDIT_CONFIG_PATH" \
+              --use-bun="$USE_BUN" \
+              --outdated-target "$OUTDATED_TARGET" \
+              --ignored-outdated "$IGNORED_OUTDATED_PACKAGES" \
+              --outdated-cooldown-days "$OUTDATED_COOLDOWN_DAYS" \
               --image-digest "$IMG_DIGEST" \
               --store "$ATTEST_STORE" \
               --allowed-signers "$SIGNERS" \
@@ -257,7 +271,12 @@ jobs:
 
   vulnerabilities:
     needs: [detect, verify-attestations]
-    if: ${{ !cancelled() && (needs.detect.outputs.deps_changed == 'true' || needs.detect.result != 'success') && (!(inputs.use_container_checks || inputs.use_attestation_cache) || needs.verify-attestations.outputs.cached_node_audit != 'true') }}
+    # With the attestation cache, a miss decides: the input hash covers the
+    # dependency files and every option, so a PR that only tightens an
+    # input still runs. Without it, deps or config (.github, workflow
+    # inputs) changes decide. Docs-only PRs skip: verify-attestations does
+    # not run for them, so its empty output would read as a miss.
+    if: ${{ !cancelled() && needs.detect.outputs.docs_only != 'true' && (((inputs.use_container_checks || inputs.use_attestation_cache) && needs.verify-attestations.outputs.cached_node_audit != 'true') || (!(inputs.use_container_checks || inputs.use_attestation_cache) && (needs.detect.outputs.deps_changed == 'true' || needs.detect.outputs.config_changed == 'true' || needs.detect.result != 'success'))) }}
     runs-on: ${{ inputs.runs_on }}
     container: ${{ inputs.job_container }}
     defaults:
@@ -380,7 +399,12 @@ jobs:
 
   outdated:
     needs: [detect, verify-attestations]
-    if: ${{ !cancelled() && (needs.detect.outputs.deps_changed == 'true' || needs.detect.result != 'success') && (!(inputs.use_container_checks || inputs.use_attestation_cache) || needs.verify-attestations.outputs.cached_node_outdated != 'true') }}
+    # With the attestation cache, a miss decides: the input hash covers the
+    # dependency files and every option, so a PR that only tightens an
+    # input still runs. Without it, deps or config (.github, workflow
+    # inputs) changes decide. Docs-only PRs skip: verify-attestations does
+    # not run for them, so its empty output would read as a miss.
+    if: ${{ !cancelled() && needs.detect.outputs.docs_only != 'true' && (((inputs.use_container_checks || inputs.use_attestation_cache) && needs.verify-attestations.outputs.cached_node_outdated != 'true') || (!(inputs.use_container_checks || inputs.use_attestation_cache) && (needs.detect.outputs.deps_changed == 'true' || needs.detect.outputs.config_changed == 'true' || needs.detect.result != 'success'))) }}
     runs-on: ${{ inputs.runs_on }}
     container: ${{ inputs.job_container }}
     defaults:

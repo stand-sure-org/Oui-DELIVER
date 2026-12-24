@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -102,7 +103,11 @@ type InputHashOptions struct {
 	Check       string            // check name
 	ImageDigest string            // pinned check image digest (e.g. sha256:...)
 	Config      map[string]string // optional check configuration overrides
-	Now         time.Time         // defaults to time.Now().UTC()
+	// ExtraPaths are repo-relative files the check reads beyond its usual
+	// inputs, such as a custom-named audit config. Each is hashed whether or
+	// not the per-check filter matches it; a missing one is recorded as such.
+	ExtraPaths []string
+	Now        time.Time // defaults to time.Now().UTC()
 }
 
 // InputHashResult contains the computed content-addressed hash and metadata.
@@ -232,7 +237,8 @@ func isRelevantForCheck(check, p string) bool {
 		}
 		return strings.Contains(base, "ignored-packages") || base == ".ncurc.json" || base == ".ncurc.cjs"
 	case CheckGoTest, CheckGoLint, CheckGoFmt:
-		return strings.HasSuffix(p, ".go") || base == "go.mod" || base == "go.sum" || strings.HasPrefix(base, ".golangci")
+		return strings.HasSuffix(p, ".go") || base == "go.mod" || base == "go.sum" ||
+			base == "go.work" || base == "go.work.sum" || strings.HasPrefix(base, ".golangci")
 	case CheckBuildAndTest, CheckLint:
 		return !isDocFile(p)
 	default:
@@ -368,13 +374,42 @@ func ComputeInputHash(ctx context.Context, opts InputHashOptions) (*InputHashRes
 		fmt.Fprintf(h, "commit=%s\n", commitSHA)
 	}
 
+	var pkgDirs map[string]bool
+	if opts.Check == CheckGoTest {
+		pkgDirs = goPackageDirs(entries)
+	}
+
 	matched := 0
 	for _, e := range entries {
-		if !isRelevantForCheck(opts.Check, e.Path) {
+		if !isRelevantForCheck(opts.Check, e.Path) && !underGoPackageDir(pkgDirs, e.Path) {
 			continue
 		}
 		fmt.Fprintf(h, "blob %s %s %s\n", e.Mode, e.OID, e.Path)
 		matched++
+	}
+
+	// Extra paths come after the filtered blobs, in sorted order, so adding
+	// none leaves every existing hash unchanged.
+	extras := make([]string, 0, len(opts.ExtraPaths))
+	for _, p := range opts.ExtraPaths {
+		if p = CleanRepoPath(p); p != "" {
+			extras = append(extras, p)
+		}
+	}
+	sort.Strings(extras)
+	extras = slices.Compact(extras)
+	for _, p := range extras {
+		found := false
+		for _, e := range entries {
+			if e.Path == p {
+				fmt.Fprintf(h, "extra %s %s %s\n", e.Mode, e.OID, e.Path)
+				found = true
+				break
+			}
+		}
+		if !found {
+			fmt.Fprintf(h, "extra missing %s\n", p)
+		}
 	}
 
 	return &InputHashResult{
@@ -398,4 +433,47 @@ func runGit(ctx context.Context, repoDir string, args ...string) (string, error)
 		return "", fmt.Errorf("git %s: %w (%s)", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
 	}
 	return stdout.String(), nil
+}
+
+// CleanRepoPath canonicalizes a repo-relative path so "./a/b", "a//b" and
+// "a/b" hash alike. It returns "" for an empty path or the repo root.
+func CleanRepoPath(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return ""
+	}
+	p = path.Clean(strings.TrimPrefix(p, "./"))
+	if p == "." {
+		return ""
+	}
+	return p
+}
+
+// goPackageDirs returns every directory that directly holds a .go file.
+func goPackageDirs(entries []TreeEntry) map[string]bool {
+	dirs := map[string]bool{}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Path, ".go") {
+			dirs[path.Dir(e.Path)] = true
+		}
+	}
+	return dirs
+}
+
+// underGoPackageDir reports whether p lies in or below a Go package
+// directory. go test can read any such file: testdata fixtures, and
+// //go:embed patterns, which may only name files in the package directory
+// or below it. Files a test reaches through ".." are not covered.
+func underGoPackageDir(dirs map[string]bool, p string) bool {
+	if len(dirs) == 0 {
+		return false
+	}
+	for d := path.Dir(p); ; d = path.Dir(d) {
+		if dirs[d] {
+			return true
+		}
+		if d == "." || d == "/" {
+			return false
+		}
+	}
 }

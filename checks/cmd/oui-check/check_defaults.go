@@ -7,4 +7,9 @@ const (
 	defaultShellcheckSeverity = "warning"
 	defaultGitleaksDepth      = 10
 	defaultSemgrepConfig      = "auto"
+
+	defaultGoTestFlags          = "-race -count=1"
+	defaultAuditLevel           = "moderate"
+	defaultOutdatedTarget       = "latest"
+	defaultOutdatedCooldownDays = 0
 )
