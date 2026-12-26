@@ -4,7 +4,7 @@ Spec & architecture: [.specify/features/containerized-merge-checks/SPEC.md](../.
 
 `oui-check` runs shared `Oui-DELIVER` merge checks locally in pinned OCI containers against a **detached `git worktree`** at an exact commit SHA, signs passing results with OpenSSH (`ssh-keygen -Y sign`), and stores attestations in **GHCR (OCI 1.1 via `oras`)** or a local filesystem cache so subsequent runs and PR CI can short-circuit when relevant inputs haven't changed.
 
-> **SLSA Release Boundary**: Tagged releases (`GITHUB_REF_TYPE=tag` or `--require-slsa`) **always refuse** cached attestations and must execute hermetic GitHub-hosted builds with SLSA L3 provenance (`.github/workflows/generate-provenance.yaml`).
+> **SLSA Release Boundary**: Tagged releases (`GITHUB_REF_TYPE=tag` or `--require-slsa`) **always refuse** cached attestations and must execute GitHub-hosted builds, with SLSA provenance in public repos (`.github/workflows/generate-provenance.yaml`).
 
 ---
 
