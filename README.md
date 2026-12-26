@@ -183,7 +183,8 @@ jobs:
 `attestNugetPackages: true` signs build provenance for each pushed `.nupkg` with Sigstore
 (`actions/attest-build-provenance`). It runs only on the default branch and tags, after the push.
 Public repos only, unless the org has GitHub Enterprise Cloud. (`slsa: true` is separate: it covers
-the build artifact, the workflow files and SBOMs, not the packages.)
+the files in the run's `build-artifact`, such as SBOMs, not the packages. It uses the same GitHub
+attestations, signed by `generate-provenance.yaml`, and private repos skip it with a notice.)
 
 ```yaml
     with:

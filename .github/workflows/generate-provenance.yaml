@@ -1,44 +1,47 @@
-# .github/workflows/generate-provenance.yml
+# .github/workflows/generate-provenance.yaml
 
 name: "Generate SLSA Provenance"
+
+# Called by the build-publish workflows when `slsa: true`. Attests the files in
+# the run's `build-artifact` with GitHub artifact attestations. It replaced
+# slsa-framework/slsa-github-generator, which was archived on 2026-12-02.
+#
+# Public repos only. Artifact attestations need GitHub Enterprise Cloud in
+# private and internal repos. The old generator worked there only by writing the
+# repo name to the public Rekor log, so those repos now skip with a notice.
 
 on:
   workflow_dispatch:
   workflow_call:
 
 permissions:
-  id-token: write
-  contents: write
-  actions: read
-  attestations: write
+  contents: read
 
 jobs:
-  generate-hashes:
+  attest:
+    if: github.event.repository.visibility == 'public'
     runs-on: ubuntu-latest
-    outputs: 
-      hashes: ${{ steps.hashes.outputs.hashes }}
+    timeout-minutes: 5
+    permissions:
+      attestations: write
+      id-token: write
     steps:
-      - name: Checkout code
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-      - name: Download a Build Artifact
+      - name: Download the build artifact
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with: 
+        with:
           path: out
           name: 'build-artifact'
-      - name: Calculate Hashes
-        id: hashes
-        shell: bash
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: 'out/**'
+
+  not-public:
+    if: github.event.repository.visibility != 'public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions: {}
+    steps:
+      - name: Explain the skip
         run: |
-          shopt -s nullglob
-          echo "hashes=$(sha256sum .github/*.y* .github/**/*.y* out/**/* | base64 -w0)" >> "$GITHUB_OUTPUT"
-  generate-provenance:
-    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0
-    needs: generate-hashes
-    permissions: 
-      attestations: write
-      contents: write
-      id-token: write
-      actions: read
-    with:
-      base64-subjects: ${{ needs.generate-hashes.outputs.hashes }}
-      private-repository: true
+          echo "::notice title=SLSA provenance skipped::GitHub artifact attestations need Enterprise Cloud in private and internal repos. Images still carry BuildKit provenance under the cosign signature."
